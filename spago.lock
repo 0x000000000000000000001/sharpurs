@@ -15,6 +15,8 @@
             "effect",
             "either",
             "exceptions",
+            "foreign-object",
+            "mu",
             "node-buffer",
             "node-fs",
             "node-process",
@@ -681,7 +683,10 @@
         "path": "../sharpurs-assert"
       },
       "backend-optimizer": {
-        "path": "../../purescript-backend-optimizer-sharpurs"
+        "path": "../../purescript-backend-optimizer"
+      },
+      "mu": {
+        "path": "../../mu"
       },
       "st": {
         "path": "../sharpurs-st"
@@ -827,7 +832,7 @@
     },
     "backend-optimizer": {
       "type": "local",
-      "path": "../../purescript-backend-optimizer-sharpurs",
+      "path": "../../purescript-backend-optimizer",
       "dependencies": [
         "argonaut",
         "arrays",
@@ -838,18 +843,25 @@
         "enums",
         "foldable-traversable",
         "foreign-object",
+        "functions",
+        "identity",
         "integers",
         "language-cst-parser",
         "lazy",
         "lists",
         "maybe",
         "newtype",
+        "node-buffer",
+        "node-fs",
+        "nullable",
         "ordered-collections",
+        "parallel",
         "partial",
         "prelude",
         "safe-coerce",
         "st",
         "strings",
+        "tailrec",
         "transformers",
         "tuples",
         "unsafe-coerce"
@@ -1276,6 +1288,22 @@
         "invariant",
         "newtype",
         "prelude"
+      ]
+    },
+    "mu": {
+      "type": "local",
+      "path": "../../mu",
+      "dependencies": [
+        "arrays",
+        "effect",
+        "either",
+        "foldable-traversable",
+        "integers",
+        "maybe",
+        "ordered-collections",
+        "prelude",
+        "strings",
+        "tuples"
       ]
     },
     "newtype": {

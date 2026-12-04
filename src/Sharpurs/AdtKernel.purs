@@ -72,25 +72,27 @@ prepareModule core@(Module source) backend = do
   let
     ctorSignatures = Map.fromFoldable (map (\item -> Tuple (qualified item.name) item.signature) ctorBindings)
     select :: SelectedBindings -> Source.SourceBinding Ann -> SelectedBindings
-    select selected binding = case do
-      guard binding.singleton
-      guard (not (Map.member (qualified binding.name) ctorSignatures))
-      guard (not (Array.elem (qualified binding.name) blocked))
-      group <- Array.find (Array.any (\(Tuple name _) -> name == binding.name) <<< _.bindings) backend.bindings
-      guard (not group.recursive || Array.length group.bindings == 1)
-      guard (group.recursive == binding.recursive)
-      expression <- lookupExpression binding.name group.bindings
-      sig <- Analysis.signature layout binding.name expression
-      guard (Source.annotation binding.expr == Just (Analysis.signatureType sig))
-      Analysis.validateSourceParameters sig.args sig.result binding.expr
-      guard (Array.any (Analysis.recursiveArgument layout) sig.args)
-      let globals = if binding.recursive then Map.insert (qualified binding.name) sig selected.globals else selected.globals
-      definition <- Lower.binding
-        (context { globals = globals, self = if binding.recursive then Just (qualified binding.name) else Nothing })
-        (qualified binding.name) sig expression
-      declaration <- Emit.functionBinding layout sig binding.recursive definition
-      pure { name: binding.name, signature: sig, recursive: binding.recursive, declaration }
-      of
+    select selected binding =
+      let
+        candidateMb = do
+          guard binding.singleton
+          guard (not (Map.member (qualified binding.name) ctorSignatures))
+          guard (not (Array.elem (qualified binding.name) blocked))
+          group <- Array.find (Array.any (\(Tuple name _) -> name == binding.name) <<< _.bindings) backend.bindings
+          guard (not group.recursive || Array.length group.bindings == 1)
+          guard (group.recursive == binding.recursive)
+          expression <- lookupExpression binding.name group.bindings
+          sig <- Analysis.signature layout binding.name expression
+          guard (Source.annotation binding.expr == Just (Analysis.signatureType sig))
+          Analysis.validateSourceParameters sig.args sig.result binding.expr
+          guard (Array.any (Analysis.recursiveArgument layout) sig.args)
+          let globals = if binding.recursive then Map.insert (qualified binding.name) sig selected.globals else selected.globals
+          definition <- Lower.binding
+            (context { globals = globals, self = if binding.recursive then Just (qualified binding.name) else Nothing })
+            (qualified binding.name) sig expression
+          declaration <- Emit.functionBinding layout sig binding.recursive definition
+          pure { name: binding.name, signature: sig, recursive: binding.recursive, declaration }
+      in case candidateMb of
         Nothing -> case Map.lookup (qualified binding.name) ctorSignatures of
           Nothing -> selected
           Just sig -> selected { globals = Map.insert (qualified binding.name) sig selected.globals }

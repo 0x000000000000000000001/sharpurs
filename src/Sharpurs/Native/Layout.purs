@@ -37,10 +37,12 @@ fromModule module' = do
         declarations)
   pure { moduleName: adt.moduleName, names: adt.types, types, constructors }
 
+convertDeclaration :: forall r1 r2. AdtLayout.Layout -> { name :: String, constructors :: Array { name :: String, fields :: Array ExprType, sourceName :: Qualified Ident | r2 } | r1 } -> Maybe { name :: String, constructors :: Array { name :: String, fields :: Array NativeType, source :: Qualified Ident } }
 convertDeclaration layout declaration = do
   constructors <- traverse (convertConstructor layout) declaration.constructors
   pure { name: declaration.name, constructors }
 
+convertConstructor :: forall r. AdtLayout.Layout -> { name :: String, fields :: Array ExprType, sourceName :: Qualified Ident | r } -> Maybe { name :: String, fields :: Array NativeType, source :: Qualified Ident }
 convertConstructor layout constructor = do
   fields <- traverse (nativeType layout) constructor.fields
   pure { name: constructor.name, fields, source: constructor.sourceName }

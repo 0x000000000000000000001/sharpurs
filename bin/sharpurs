@@ -1,8 +1,28 @@
 #!/usr/bin/env bash
-DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
+set -euo pipefail
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  if [[ "$SOURCE" != /* ]]; then SOURCE="$DIR/$SOURCE"; fi
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 
-if [ "$CPU_PROF" = "1" ]; then
-  node --cpu-prof --expose-gc --stack-size=65536 "$DIR/sharpurs.js" "$@"
+if [[ "${SHARPURS_JS:-0}" == "1" ]]; then
+  if [[ "${CPU_PROF:-0}" == "1" ]]; then
+    exec node --cpu-prof --expose-gc --stack-size=65536 "$DIR/sharpurs.js" "$@"
+  else
+    exec node --expose-gc --stack-size=65536 --max-old-space-size=16384 "$DIR/sharpurs.js" "$@"
+  fi
+fi
+
+if [[ -x "$DIR/sharpurs-native" ]]; then
+  exec "$DIR/sharpurs-native" "$@"
+fi
+
+echo "[sharpurs] Native compiler not found; falling back to JS host. Run npm run build:native to build it." >&2
+if [[ "${CPU_PROF:-0}" == "1" ]]; then
+  exec node --cpu-prof --expose-gc --stack-size=65536 "$DIR/sharpurs.js" "$@"
 else
-  node --expose-gc --stack-size=65536 --max-old-space-size=16384 "$DIR/sharpurs.js" "$@"
+  exec node --expose-gc --stack-size=65536 --max-old-space-size=16384 "$DIR/sharpurs.js" "$@"
 fi

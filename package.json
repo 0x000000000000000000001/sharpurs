@@ -4,10 +4,11 @@
   "description": "PureScript-to-F# (& C#) backend",
   "type": "module",
   "bin": {
-    "sharpurs": "bin/sharpurs.js"
+    "sharpurs": "bin/sharpurs"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:native": "bash tools/build-native.sh",
     "test": "node tests/run.mjs",
     "compare:generation": "node scripts/compare-generation.mjs",
     "test:tools": "node --test tests/tools.mjs tests/runner-lifecycle.mjs tests/modtest.mjs tests/native-runner.mjs",

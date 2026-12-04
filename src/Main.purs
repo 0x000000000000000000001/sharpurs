@@ -14,11 +14,11 @@ import Data.Set as Set
 import Data.String as String
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Effect.Aff (Aff, launchAff_)
+import Effect.Aff (Aff, runAff_)
 import Effect.Class (liftEffect)
 import Effect.Console as Console
+import Effect.Exception (message)
 import Effect.Ref as Ref
-import Node.Process as Process
 import PureScript.Backend.Optimizer.App (coreFnModulesFromOutput, loadDirectives)
 import PureScript.Backend.Optimizer.Builder (buildModules)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
@@ -28,6 +28,8 @@ import Sharpurs.AdtKernel as AdtKernel
 import Sharpurs.CLI as CLI
 import Sharpurs.CodeGen (translateOptimizedModuleWithThunks)
 import Sharpurs.Ffi as Ffi
+import Sharpurs.Frontend.Compile (runMuFrontend)
+import Sharpurs.Frontend.MuHost as MuHost
 import Sharpurs.Metrics as Metrics
 import Sharpurs.Native.Module as NativeModule
 import Sharpurs.Native.MutableModule as NativeMutableModule
@@ -36,19 +38,61 @@ import Sharpurs.Printer (printModule)
 import Sharpurs.Project as Project
 import Sharpurs.ThunkKernel as ThunkKernel
 
+foreign import cliArgs :: Effect (Array String)
+foreign import exitWithCode :: Int -> Effect Unit
+
 main :: Effect Unit
 main = do
-  arguments <- Array.drop 2 <$> Process.argv
+  arguments <- cliArgs
   case CLI.parse arguments of
     Left diagnostic -> do
       Console.error ("sharpurs: " <> diagnostic <> "\nRun sharpurs --help for usage.")
-      Process.setExitCode 2
+      exitWithCode 2
     Right CLI.ShowHelp -> Console.log CLI.help
-    Right (CLI.Compile config) -> launchAff_ (compile config)
+    Right (CLI.Compile config) -> runAff_ onComplete (compile config)
+  where
+  onComplete = case _ of
+    Right _ -> pure unit
+    Left err -> do
+      Console.error ("sharpurs: " <> message err)
+      exitWithCode 1
+
+shouldUseMu :: CLI.Config -> Effect Boolean
+shouldUseMu config
+  | config.spagoMode || not (Array.null config.sources) = pure true
+  | config.fromCorefn = pure false
+  | otherwise = do
+      hasYaml <- MuHost.fileExists "spago.yaml"
+      if not hasYaml then pure false
+      else do
+        hasCorefn <- MuHost.hasCorefnOutput "output"
+        pure (not hasCorefn)
 
 compile :: CLI.Config -> Aff Unit
 compile config = Metrics.measure "backend total" \_ -> do
-  modules <- Metrics.measure "load TAST + sort" \_ -> coreFnModulesFromOutput "output"
+  useMu <- liftEffect (shouldUseMu config)
+  modules <-
+    if useMu then Metrics.measure "mu frontend" \_ -> do
+      let spagoMode = config.spagoMode || Array.null config.sources
+      res <- runMuFrontend
+        { workspaceDir: "."
+        , spagoMode
+        , spagoTest: config.spagoTest
+        , spagoPackage: config.spagoPackage
+        , sources: config.sources
+        , outputDir: "output"
+        , emitTcorefn: config.emitTcorefn
+        , forceBuild: config.forceBuild
+        , jsonErrors: config.jsonErrors
+        , censorCodes: config.censorCodes
+        , strictWarnings: config.strictWarnings
+        , mainModule: Nothing
+        , pruneToMain: false
+        , quiet: false
+        }
+      pure res.modules
+    else
+      Metrics.measure "load TAST + sort" \_ -> coreFnModulesFromOutput "output"
   let
     modulesArray = Array.fromFoldable modules
     safeMixedModules = NativeMutableModule.classSafeModules modulesArray

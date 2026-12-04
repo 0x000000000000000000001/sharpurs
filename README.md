@@ -5,7 +5,7 @@
 <h1 align="center">🔷<br>sharpurs</h1>
 
 <p align="center">
-  <strong>An optimizing PureScript-to-F# compiler for .NET, with native F# and C# FFI support.</strong>
+  An optimizing <strong>PureScript-to-F#</strong> compiler for <strong>.NET</strong>, with <strong>native F# and C# FFI</strong> support.
 </p>
 
 ---

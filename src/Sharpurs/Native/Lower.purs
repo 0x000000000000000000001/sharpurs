@@ -226,7 +226,7 @@ renameFree rename expression = go rename expression
 binderLocals :: Layout -> Array (Binder Ann) -> Maybe (Map String NativeType)
 binderLocals layout binders = do
   maps <- traverse (binderTypes layout) binders
-  pure (Map.unions maps)
+  pure (Array.foldl Map.union Map.empty maps)
 
 binderTypes :: Layout -> Binder Ann -> Maybe (Map String NativeType)
 binderTypes layout = case _ of
@@ -241,7 +241,7 @@ binderTypes layout = case _ of
     ctor <- NativeLayout.lookupConstructor layout qualified
     guard (Array.length ctor.fields == Array.length binders)
     maps <- traverse (\(Tuple ty binder) -> typedBinder layout ty binder) (Array.zip ctor.fields binders)
-    pure (Map.unions maps)
+    pure (Array.foldl Map.union Map.empty maps)
   _ -> Just Map.empty
 
 typedBinder :: Layout -> NativeType -> Binder Ann -> Maybe (Map String NativeType)
@@ -252,7 +252,7 @@ typedBinder layout ty = case _ of
     ctor <- NativeLayout.lookupConstructor layout qualified
     guard (Array.length ctor.fields == Array.length binders)
     maps <- traverse (\(Tuple fieldTy binder) -> typedBinder layout fieldTy binder) (Array.zip ctor.fields binders)
-    pure (Map.unions maps)
+    pure (Array.foldl Map.union Map.empty maps)
   _ -> pure Map.empty
 
 annotationType :: Layout -> Ann -> Maybe NativeType

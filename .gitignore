@@ -12,5 +12,6 @@ purs_files.txt
 .sharpurs-cache.json
 # The fixture runner owns this disposable workspace, including optimizer caches.
 tests/runner/
-# Built by scripts/build.mjs; bin/sharpurs is the maintained launcher.
+# Built by scripts/build.mjs and tools/build-native.sh; bin/sharpurs is the maintained launcher.
 bin/sharpurs.js
+bin/sharpurs-native
