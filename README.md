@@ -1,10 +1,19 @@
-# 🔷 sharpurs
+<p align="center">
+  <img src="assets/sharpurs-logo-badge.png" alt="sharpurs logo" height="80" />
+</p>
 
-<img height="160" alt="sharpurs logo" src="https://github.com/user-attachments/assets/cfbf17c1-ada5-40ff-b804-e8f9cc75e328" />
+<h1 align="center">🔷<br>sharpurs</h1>
 
-_Experimental WIP. Typed code generation and the native FFI ecosystem are actively evolving._
+<p align="center">
+  <strong>An optimizing PureScript-to-F# compiler for .NET, with native F# and C# FFI support.</strong>
+</p>
 
-An optimizing **PureScript-to-F# compiler**, written in PureScript with JavaScript FFI helpers, bringing PureScript's pure business logic to **.NET**, with its cross-platform runtime, threading facilities and library ecosystem. F# is the generated language; **C# is also supported for FFI implementations**. Node.js runs the compiler; the generated application runs on .NET.
+---
+
+> [!NOTE]
+> **Experimental WIP.** Typed code generation and the native FFI ecosystem are actively evolving.
+
+Written in PureScript with JavaScript FFI helpers, `sharpurs` brings PureScript's pure business logic to **.NET**, with its cross-platform runtime, threading facilities and library ecosystem. F# is the generated language; **C# is also supported for FFI implementations**. Node.js runs the compiler; the generated application runs on .NET.
 
 `sharpurs` uses the enriched **TAST / Typed CoreFn (`tcorefn`)** produced by a [custom PureScript compiler](https://github.com/0x000000000000000000001/purescript). This retains structural types, ADT layouts, type-class declarations and type applications for native code generation. In the current toolchain, that typed payload is written to **`output/<Module>/corefn.json`**. The filename does not make it equivalent to the type-erased CoreFn emitted by the upstream compiler.
 
