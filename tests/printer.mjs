@@ -109,6 +109,8 @@ const outer = Boxed.letIn([
   new Boxed.LocalRecursive([{ name: "outer", args: ["argument"], body: inner }]),
 ])(call("outer_tco", int(41)));
 const nested = printDecl(new F.FsLet("nested", [], Boxed.lambda("ignored")(outer)));
+const curried = printExpr(Boxed.curry(["first", "second", "third"])(
+  new F.FsRawExpr("(box (unbox<int> first + unbox<int> second + unbox<int> third))")));
 
 const support = await fsharpFixture("printer/Support.fs");
 const script = normalizeRecIndent(`${support}
@@ -140,6 +142,14 @@ check "named array pattern" (unbox<int> (${printExpr(arrayMatch)}) = 42)
 check "tuple pattern" (unbox<bool> (${matches(Boxed.matchValue([int(42), new F.FsLitString("entry")]), tuplePattern)}))
 ${nested}
 check "nested recursive layout" (unbox<int> (sharpurs_apply nested null) = 42)
+let curried : obj = ${curried}
+check "curried outer ABI avoids reflection" (curried :? (obj -> obj))
+let firstPartial = sharpurs_apply curried (box 10)
+check "curried middle ABI avoids reflection" (firstPartial :? (obj -> obj))
+let secondPartial = sharpurs_apply firstPartial (box 20)
+check "curried inner ABI avoids reflection" (secondPartial :? (obj -> obj))
+check "curried captures" (unbox<int> (sharpurs_apply secondPartial (box 12)) = 42)
+check "curried partial reuse" (unbox<int> (sharpurs_apply secondPartial (box 13)) = 43)
 printfn "printer: %d runtime checks passed" checks
 `);
 

@@ -78,11 +78,10 @@ accessRecord key source = FsRawExpr
 lambda :: String -> FsExpr -> FsExpr
 lambda arg body = FsRawExpr ("(box (fun (" <> arg <> ": obj) -> " <> printExpr body <> "))")
 
--- Constructor and recursive-function adapters box the outer closure; their
--- inner stages are native F# functions, also handled by sharpurs_apply.
+-- Every stage uses the object ABI. Leaving an inner closure unboxed changes
+-- the enclosing F# return type and forces sharpurs_apply through reflection.
 curry :: Array String -> FsExpr -> FsExpr
-curry args body = FsRawExpr
-  ("(box (" <> Array.foldr (\arg rest -> "(fun (" <> arg <> ": obj) -> " <> rest <> ")") (printExpr body) args <> "))")
+curry args body = if Array.null args then box body else Array.foldr lambda body args
 
 etaExpand :: String -> Int -> Array FsExpr -> FsExpr
 etaExpand target missing supplied =
@@ -144,9 +143,8 @@ recursiveBindings bindings = FsRaw (String.joinWith "" (Array.mapWithIndex rende
       keyword <> name <> " : obj = (" <> printExpr body <> ")\n"
     else
       let
-        opens = String.joinWith " " (map (\arg -> "(fun (" <> arg <> ": obj) -> ") args)
-        closes = String.joinWith "" (map (const ")") args)
-        wrapper = name <> " = box " <> opens <> Names.recursive name <> " " <> String.joinWith " " args <> closes
+        invocation = FsRawExpr (Names.recursive name <> " " <> String.joinWith " " args)
+        wrapper = name <> " = " <> printExpr (curry args invocation)
       in keyword <> Names.recursive name <> " " <> objectParameters args <> " : obj = (" <> printExpr body <> ")\nand " <> wrapper <> "\n"
 
 letIn :: Array LocalBinding -> FsExpr -> FsExpr

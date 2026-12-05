@@ -32,6 +32,10 @@ try {
   const generated = printModule(translateModule(constructors)(core));
   const oracle = await import(pathToFileURL(join(directory, "output/Recursion.Context/index.js")));
   const assertions = [];
+  for (const name of ["topSaturated", "topPartial", "topValue", "topMutual"]) {
+    assertions.push(`checkFunction "${name} outer ABI" Recursion_Context_${name}`);
+    assertions.push(`checkFunction "${name} partial ABI" (sharpurs_apply Recursion_Context_${name} (box 3))`);
+  }
   for (const name of ["topSaturated", "topPartial", "topValue", "topOver", "topMutual",
     "localSaturated", "localPartial", "localValue", "localOver", "localMutual", "nested", "shadowed"]) {
     for (const [count, initial] of [[0, 7], [1, -5], [19, 23]]) {
