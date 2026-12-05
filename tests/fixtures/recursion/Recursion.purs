@@ -1,5 +1,7 @@
 module Recursion.Context where
 
+import Recursion.Imported as Imported
+
 foreign import decrement :: Int -> Int
 foreign import increment :: Int -> Int
 
@@ -8,6 +10,11 @@ applyOne fn value = fn value
 
 applyTwo :: forall a b c. (a -> b -> c) -> a -> b -> c
 applyTwo fn first second = fn first second
+
+polyLoop :: forall a. Int -> a -> a
+polyLoop remaining value = case remaining of
+  0 -> value
+  _ -> polyLoop (decrement remaining) value
 
 topSaturated :: Int -> Int -> Int
 topSaturated remaining value = case remaining of
@@ -101,6 +108,33 @@ shadowed remaining value =
       0 -> acc
       _ -> topSaturated (decrement count) (increment (increment acc))
   in topSaturated remaining value
+
+-- An imported polymorphic call must not select the same-named local worker,
+-- including when TypeApp wraps its qualified reference.
+qualifiedShadowed :: Int -> Int -> Int
+qualifiedShadowed remaining value =
+  let
+    walk count acc = case count of
+      0 -> acc
+      _ -> walk (decrement count) (increment acc)
+  in Imported.walk (walk remaining value)
+
+-- Passing the imported function as a value must preserve its owner too.
+qualifiedValueShadowed :: Int -> Int -> Int
+qualifiedValueShadowed remaining value =
+  let
+    walk count acc = case count of
+      0 -> acc
+      _ -> walk (decrement count) (increment acc)
+  in applyOne Imported.walk (walk remaining value)
+
+qualifiedMonoShadowed :: Int -> Int -> Int
+qualifiedMonoShadowed remaining value =
+  let
+    walkMono count acc = case count of
+      0 -> acc
+      _ -> walkMono (decrement count) (increment acc)
+  in Imported.walkMono (walkMono remaining value)
 
 data Link = Link (Int -> Link)
 

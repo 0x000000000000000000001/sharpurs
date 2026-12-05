@@ -17,6 +17,8 @@ import { Just, Nothing } from '../output/Data.Maybe/index.js';
 import * as Map from '../output/Data.Map.Internal/index.js';
 import * as Set from '../output/Data.Set/index.js';
 import { prepareModule, fromExpr } from '../output/Sharpurs.ThunkKernel/index.js';
+import { expandModule as expandIntAliases } from '../output/Sharpurs.IntAliases/index.js';
+import * as IntArithmetic from '../output/Sharpurs.IntArithmetic/index.js';
 import { translateModule, translateOptimizedModuleWithThunks } from '../output/Sharpurs.CodeGen/index.js';
 import { printModule } from '../output/Sharpurs.Printer/index.js';
 
@@ -113,6 +115,114 @@ try {
     const fn = forceSource(st);
     fn.body = new C.ExprVar(clone(annotation(fn.body)), new C.Qualified(new Just('ThunkExternal'), 'track'));
   });
+
+  // Helper aliases with explicit TypeApp (mu emits `defer = Lazy @a` with
+  // unquantified `Func [Func [Unit] a, Unit] a` and inlines the optimized body).
+  {
+    const aVar = new C.TypeVar('a');
+    const delayTy = new C.Func([new C.Func([C.Unit.value], aVar), C.Unit.value], aVar);
+    const delayGenericTy = new C.ForAll(['a'], delayTy);
+    const withTypeAppDelay = (edit = () => {}) => {
+      const mutated = clone(state);
+      const delayBinding = sourceBinding(mutated.core, 'delay');
+      const suspVar = new C.ExprVar(
+        { span: C.emptySpan, meta: Nothing.value, type: new Just(delayGenericTy), sourceUsage: Nothing.value },
+        new C.Qualified(new Just('TypedThunks'), 'Susp'),
+      );
+      delayBinding.expression = new C.ExprTypeApp(
+        { span: C.emptySpan, meta: Nothing.value, type: new Just(delayTy), sourceUsage: Nothing.value },
+        suspVar,
+        aVar,
+      );
+      annotation(delayBinding.node).type = new Just(delayTy);
+      edit(mutated, delayBinding);
+      return mutated;
+    };
+
+    const accepted = withTypeAppDelay();
+    const acceptedRes = prepareModule(accepted.core)(accepted.backend);
+    yes(acceptedRes instanceof Just && selections(acceptedRes.value0, sourceBinding(accepted.core, 'run').node).length > 0,
+      'helper alias with validated TypeApp a is recognized');
+
+    // Also accept when optimized tree keeps a typed Var reference to Susp.
+    const keptVar = withTypeAppDelay(mutated => {
+      const optDelay = optimizedBinding(mutated.backend, 'delay');
+      optDelay.expression = new S.Typed(
+        delayGenericTy,
+        new S.Typed(delayTy, new S.Var(new C.Qualified(new Just('TypedThunks'), 'Susp'))),
+      );
+    });
+    const keptVarRes = prepareModule(keptVar.core)(keptVar.backend);
+    yes(keptVarRes instanceof Just && selections(keptVarRes.value0, sourceBinding(keptVar.core, 'run').node).length > 0,
+      'helper TypeApp alias with typed optimized Var reference is recognized');
+
+    // Reject contradictory nested Typed inside optimized Var alias.
+    const badNestedVar = withTypeAppDelay(mutated => {
+      const optDelay = optimizedBinding(mutated.backend, 'delay');
+      optDelay.expression = new S.Typed(
+        delayGenericTy,
+        new S.Typed(C.Int.value, new S.Var(new C.Qualified(new Just('TypedThunks'), 'Susp'))),
+      );
+    });
+    const badNestedRes = prepareModule(badNestedVar.core)(badNestedVar.backend);
+    const badNestedSites = badNestedRes instanceof Just ? selections(badNestedRes.value0, sourceBinding(badNestedVar.core, 'run').node) : [];
+    yes(badNestedSites.length === 0, 'helper TypeApp alias rejects contradictory nested optimized Typed wrapper');
+
+    // Reject wrong TypeApp argument (mismatching quantified variable).
+    const wrongArg = withTypeAppDelay((_, delayBinding) => {
+      delayBinding.expression.value2 = new C.TypeVar('b');
+    });
+    const wrongArgRes = prepareModule(wrongArg.core)(wrongArg.backend);
+    const wrongArgSites = wrongArgRes instanceof Just ? selections(wrongArgRes.value0, sourceBinding(wrongArg.core, 'run').node) : [];
+    yes(wrongArgSites.length === 0, 'helper TypeApp alias rejects mismatched type argument');
+
+    // Reject extra chained TypeApp on alias.
+    const extraTypeApp = withTypeAppDelay((_, delayBinding) => {
+      delayBinding.expression = new C.ExprTypeApp(clone(annotation(delayBinding.expression)), delayBinding.expression, aVar);
+    });
+    const extraRes = prepareModule(extraTypeApp.core)(extraTypeApp.backend);
+    const extraSites = extraRes instanceof Just ? selections(extraRes.value0, sourceBinding(extraTypeApp.core, 'run').node) : [];
+    yes(extraSites.length === 0, 'helper TypeApp alias rejects chained TypeApp');
+
+    // Reject missing inner polymorphic annotation on TypeApp alias.
+    const missingGeneric = withTypeAppDelay((_, delayBinding) => {
+      annotation(delayBinding.expression.value1).type = Nothing.value;
+    });
+    const missingGenericRes = prepareModule(missingGeneric.core)(missingGeneric.backend);
+    const missingGenericSites = missingGenericRes instanceof Just ? selections(missingGenericRes.value0, sourceBinding(missingGeneric.core, 'run').node) : [];
+    yes(missingGenericSites.length === 0, 'helper TypeApp alias rejects missing inner polymorphic type');
+
+    // Combined CSE Int arithmetic aliases + TypeApp delay alias: blocked before expandIntAliases, accepted after.
+    const withCse = withTypeAppDelay(mutated => {
+      let idx = 0;
+      for (const name of ['chain', 'runTwo']) {
+        const b = sourceBinding(mutated.core, name).node;
+        for (const callNode of findNodes(b, n => n instanceof C.ExprApp && IntArithmetic.fromExpr(n) instanceof Just)) {
+          const app = sourceApplication(callNode, 3, 'thunk arith');
+          const dictApp = app.nodes[0].node;
+          const dictType = annotation(dictApp).type.value0;
+          const aliasName = `$cse_${idx++}`;
+          mutated.core.decls.unshift(new C.NonRec(new C.Binding(
+            { span: C.emptySpan, meta: Nothing.value, type: new Just(dictType), sourceUsage: Nothing.value },
+            aliasName,
+            clone(dictApp),
+          )));
+          app.nodes[1].fn = new C.ExprVar(
+            { span: C.emptySpan, meta: Nothing.value, type: new Just(dictType), sourceUsage: Nothing.value },
+            new C.Qualified(new Just('TypedThunks'), aliasName),
+          );
+        }
+      }
+      assert.ok(idx >= 2, 'lifted arithmetic ops in thunk fixture');
+    });
+    const beforeExpand = prepareModule(withCse.core)(withCse.backend);
+    const beforeSites = beforeExpand instanceof Just ? selections(beforeExpand.value0, sourceBinding(withCse.core, 'run').node) : [];
+    yes(beforeSites.length === 0, 'thunk worker with unexpanded CSE arithmetic aliases is rejected before pass');
+    const expandedCore = expandIntAliases(withCse.core);
+    const afterExpand = prepareModule(expandedCore)(withCse.backend);
+    yes(afterExpand instanceof Just && selections(afterExpand.value0, sourceBinding(expandedCore, 'run').node).length > 0,
+      'thunk worker with CSE arithmetic aliases + TypeApp delay succeeds after expandIntAliases');
+  }
 
   const js = await import(pathToFileURL(join(directory, 'output/TypedThunks/index.js')));
   const cases = [];

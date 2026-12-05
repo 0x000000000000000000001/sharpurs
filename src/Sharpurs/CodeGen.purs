@@ -244,6 +244,11 @@ translateApplication convention context call =
     arguments = map (translateExpr convention context)
     fallback _ = FsApp (translateExpr convention context call.fn) (arguments call.args)
   in case call.fn of
+    -- Type arguments have no runtime representation in the boxed ABI. Keep
+    -- recursive workers visible without bypassing typed constructor selection.
+    ExprTypeApp _ inner _ -> case recursiveReference inner >>= Context.recursiveCall context of
+      Just entry -> translateRecursiveCall convention context entry call.args fallback
+      Nothing -> fallback unit
     ExprConstructor _ _ ident _ ->
       let name = Names.qualified context.currentModule (Qualified Nothing ident)
       in case Map.lookup name context.moduleEnv.arities of
@@ -257,6 +262,12 @@ translateApplication convention context call =
           Just arity -> generateConstructorCall convention context name arity call.args
           Nothing -> fallback unit
     _ -> fallback unit
+
+recursiveReference :: Expr Ann -> Maybe (Qualified Ident)
+recursiveReference = case _ of
+  ExprTypeApp _ inner _ -> recursiveReference inner
+  ExprVar _ ident -> Just ident
+  _ -> Nothing
 
 translateRecursiveCall :: CallConvention -> Context -> RecursiveFunction -> Array (Expr Ann) -> (Unit -> FsExpr) -> FsExpr
 translateRecursiveCall convention context entry args fallback = case compare (Array.length args) entry.arity of

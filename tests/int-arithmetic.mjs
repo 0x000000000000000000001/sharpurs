@@ -14,7 +14,7 @@ import { helpers as preludeFs } from "../output/Sharpurs.Runtime/index.js";
 import * as C from "../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { Just, Nothing } from "../output/Data.Maybe/index.js";
 import * as Map from "../output/Data.Map.Internal/index.js";
-import { fromExpr } from "../output/Sharpurs.IntArithmetic/index.js";
+import { fromExpr, fromFunction } from "../output/Sharpurs.IntArithmetic/index.js";
 import { translateModule } from "../output/Sharpurs.CodeGen/index.js";
 import { printModule } from "../output/Sharpurs.Printer/index.js";
 
@@ -108,6 +108,10 @@ try {
     const polymorphicParts = parts(polymorphic);
     polymorphicParts.call.head = polymorphicParts.instantiated.expression;
     yes(fromExpr(polymorphic) instanceof Just, `${name}: exact ForAll signature without TypeApp`);
+    yes(fromFunction(parts(original).dictionaryCall) instanceof Just, `${name}: fromFunction accepts canonical partial application`);
+    const badDictFn = clone(parts(original).dictionaryCall);
+    sourceVariable(badDictFn.value2).name = "customInt";
+    yes(fromFunction(badDictFn) instanceof Nothing, `${name}: fromFunction rejects custom dictionary`);
   }
   const add = clone(selections(binding("addInt"))[0]);
   parts(add).call.nodes[0].argument = clone(parts(selections(binding("subInt"))[0]).dictionary);

@@ -31,6 +31,7 @@
     "test:adt-multi": "node tests/adt-multi.mjs",
     "test:int-comparison": "node tests/int-comparison.mjs",
     "test:int-arithmetic": "node tests/int-arithmetic.mjs",
+    "test:int-aliases": "node tests/int-aliases.mjs",
     "test:direct-call": "node tests/direct-call.mjs",
     "test:thunk-kernel": "node tests/thunk-kernel.mjs",
     "test:constructor-typeapp": "node tests/constructor-typeapp.mjs",

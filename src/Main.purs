@@ -30,6 +30,7 @@ import Sharpurs.CodeGen (translateOptimizedModuleWithThunks)
 import Sharpurs.Ffi as Ffi
 import Sharpurs.Frontend.Compile (runMuFrontend)
 import Sharpurs.Frontend.MuHost as MuHost
+import Sharpurs.IntAliases as IntAliases
 import Sharpurs.Metrics as Metrics
 import Sharpurs.Native.Module as NativeModule
 import Sharpurs.Native.MutableModule as NativeMutableModule
@@ -121,7 +122,7 @@ compile config = Metrics.measure "backend total" \_ -> do
       , analyzeCustom: \_ _ -> Nothing
       , foreignSemantics
       , traceIdents: Set.empty
-      , onPrepareModule: \_ source -> pure source
+      , onPrepareModule: \_ source -> pure (IntAliases.expandModule source)
       -- No optimizer cache: every module must register its native constructors
       -- and emit its files in dependency order on each invocation.
       , onSkipModule: \_ _ -> pure Nothing

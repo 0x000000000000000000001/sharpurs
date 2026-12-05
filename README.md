@@ -2,7 +2,7 @@
   <img src="assets/sharpurs-logo-badge.png" alt="sharpurs logo" height="80" />
 </p>
 
-<h1 align="center">🔷<br>sharpurs</h1>
+<h1 align="center">🔷<br>sharpurs (WIP)</h1>
 
 <p align="center">
   Compile PureScript to <strong>F#</strong> and <strong>.NET 8</strong> executables, with native <strong>F# &amp; C# FFI</strong>.

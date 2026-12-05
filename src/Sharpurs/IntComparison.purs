@@ -1,4 +1,4 @@
-module Sharpurs.IntComparison (fromExpr) where
+module Sharpurs.IntComparison (fromExpr, fromFunction) where
 
 import Prelude
 
@@ -19,17 +19,25 @@ fromExpr :: Expr Ann -> Maybe
   , right :: Expr Ann
   }
 fromExpr = case _ of
-  ExprApp resultAnn (ExprApp partialAnn (ExprApp appliedAnn head dictionary) left) right -> do
+  ExprApp resultAnn (ExprApp partialAnn function left) right -> do
     guard (hasType C.Boolean resultAnn)
     guard (hasType (C.Func [ C.Int ] C.Boolean) partialAnn)
-    guard (hasType (C.Func [ C.Int, C.Int ] C.Boolean) appliedAnn)
     guard (hasType C.Int (exprAnn left) && hasType C.Int (exprAnn right))
+    operator <- fromFunction function
+    pure { operator, left, right }
+  _ -> Nothing
+
+-- CSE may name this closed dictionary application before either operand is
+-- supplied. Recognize it with the same provenance and type checks as a call.
+fromFunction :: Expr Ann -> Maybe BackendOperatorOrd
+fromFunction = case _ of
+  ExprApp appliedAnn head dictionary -> do
+    guard (hasType (C.Func [ C.Int, C.Int ] C.Boolean) appliedAnn)
     guard case dictionary of
       ExprVar ann (Qualified (Just (ModuleName "Data.Ord")) (Ident "ordInt")) ->
         hasType (C.ADT "Data.Ord.Ord" [ "Data", "Ord", "Ord" ] [ C.Int ]) ann
       _ -> false
-    operator <- fromHead head
-    pure { operator, left, right }
+    fromHead head
   _ -> Nothing
 
 fromHead :: Expr Ann -> Maybe BackendOperatorOrd

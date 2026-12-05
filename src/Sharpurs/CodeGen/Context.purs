@@ -19,7 +19,7 @@ import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
 import Data.Set (Set)
 import Data.Set as Set
-import PureScript.Backend.Optimizer.CoreFn (Ident, Qualified, unQualified)
+import PureScript.Backend.Optimizer.CoreFn (Ident, Qualified(..), unQualified)
 import Sharpurs.AdtKernel (AdtModule)
 import Sharpurs.DirectCall as DirectCall
 import Sharpurs.FsAst (sanitizeName)
@@ -67,16 +67,22 @@ registerRecursive scope name arity context =
   else context
 
 localRecursive :: Context -> Qualified Ident -> Maybe RecursiveFunction
-localRecursive context ident = case Map.lookup (localName ident) context.recursive of
-  Just entry@{ scope: Local } -> Just entry
+localRecursive context ident = case ident of
+  Qualified Nothing _ -> case Map.lookup (localName ident) context.recursive of
+    Just entry@{ scope: Local } -> Just entry
+    _ -> Nothing
   _ -> Nothing
 
--- Keep the source generator's lookup order: local workers first, then the
--- module-qualified entry. CoreFn has already renamed lexical binders.
+-- Only unqualified references can select lexical workers. An imported or
+-- current-module reference keeps its owner even when a local binder shadows it.
 recursiveCall :: Context -> Qualified Ident -> Maybe RecursiveFunction
-recursiveCall context ident = case Map.lookup (localName ident) context.recursive of
-  Just entry -> Just entry
-  Nothing -> Map.lookup (Names.qualified context.currentModule ident) context.recursive
+recursiveCall context ident = case ident of
+  Qualified Nothing _ -> case Map.lookup (localName ident) context.recursive of
+    Just entry -> Just entry
+    Nothing -> qualifiedEntry
+  _ -> qualifiedEntry
+  where
+  qualifiedEntry = Map.lookup (Names.qualified context.currentModule ident) context.recursive
 
 localName :: Qualified Ident -> String
 localName = sanitizeName <<< unwrap <<< unQualified

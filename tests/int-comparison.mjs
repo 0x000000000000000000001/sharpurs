@@ -12,7 +12,7 @@ import { helpers as preludeFs } from "../output/Sharpurs.Runtime/index.js";
 import * as C from "../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { Just, Nothing } from "../output/Data.Maybe/index.js";
 import * as Map from "../output/Data.Map.Internal/index.js";
-import { fromExpr } from "../output/Sharpurs.IntComparison/index.js";
+import { fromExpr, fromFunction } from "../output/Sharpurs.IntComparison/index.js";
 import { translateModule } from "../output/Sharpurs.CodeGen/index.js";
 import { printModule } from "../output/Sharpurs.Printer/index.js";
 
@@ -68,6 +68,10 @@ await withFixtureDirectory("sharpurs-int-comparison-", { artifacts, transcript }
   assert.ok(fromExpr(parts(original).partial) instanceof Nothing, "partial application rejected"); checks++;
   assert.ok(fromExpr(new C.ExprApp(annotation(original), original, parts(original).right)) instanceof Nothing,
     "over-application rejected"); checks++;
+  assert.ok(fromFunction(parts(original).dictionaryCall) instanceof Just, "fromFunction accepts canonical Ord Int partial application"); checks++;
+  const badOrdFn = clone(parts(original).dictionaryCall);
+  sourceVariable(badOrdFn.value2).name = "customOrdInt";
+  assert.ok(fromFunction(badOrdFn) instanceof Nothing, "fromFunction rejects custom Ord dictionary"); checks++;
   const generated = printModule(translateModule(Map.empty)(core));
   // The direct-call pass may move a monomorphic function's body behind its
   // public curried wrapper. Inspect that body when checking dictionary use.

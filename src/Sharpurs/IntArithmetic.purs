@@ -1,4 +1,4 @@
-module Sharpurs.IntArithmetic (fromExpr) where
+module Sharpurs.IntArithmetic (fromExpr, fromFunction) where
 
 import Prelude
 
@@ -25,11 +25,20 @@ fromExpr :: Expr Ann -> Maybe
   , right :: Expr Ann
   }
 fromExpr = case _ of
-  ExprApp resultAnn (ExprApp partialAnn (ExprApp appliedAnn head dictionary) left) right -> do
+  ExprApp resultAnn (ExprApp partialAnn function left) right -> do
     guard (hasType C.Int resultAnn)
     guard (hasType (C.Func [ C.Int ] C.Int) partialAnn)
-    guard (hasType (C.Func [ C.Int, C.Int ] C.Int) appliedAnn)
     guard (hasType C.Int (exprAnn left) && hasType C.Int (exprAnn right))
+    operator <- fromFunction function
+    pure { operator, left, right }
+  _ -> Nothing
+
+-- CSE may name this closed dictionary application before either operand is
+-- supplied. Recognize it with the same provenance and type checks as a call.
+fromFunction :: Expr Ann -> Maybe BackendOperatorNum
+fromFunction = case _ of
+  ExprApp appliedAnn head dictionary -> do
+    guard (hasType (C.Func [ C.Int, C.Int ] C.Int) appliedAnn)
     arithmetic <- fromHead head
     guard case dictionary of
       ExprVar ann (Qualified (Just (ModuleName moduleName)) (Ident name)) ->
@@ -39,7 +48,7 @@ fromExpr = case _ of
             (C.ADT (moduleName <> "." <> arithmetic.className)
               [ "Data", arithmetic.className, arithmetic.className ] [ C.Int ]) ann
       _ -> false
-    pure { operator: arithmetic.operator, left, right }
+    pure arithmetic.operator
   _ -> Nothing
 
 fromHead :: Expr Ann -> Maybe Arithmetic
