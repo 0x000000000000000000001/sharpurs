@@ -65,7 +65,7 @@ shouldUseMu config
       hasYaml <- MuHost.fileExists "spago.yaml"
       if not hasYaml then pure false
       else do
-        hasCorefn <- MuHost.hasCorefnOutput "output"
+        hasCorefn <- MuHost.hasCorefnOutput config.outputDirectory
         pure (not hasCorefn)
 
 compile :: CLI.Config -> Aff Unit
@@ -80,7 +80,7 @@ compile config = Metrics.measure "backend total" \_ -> do
         , spagoTest: config.spagoTest
         , spagoPackage: config.spagoPackage
         , sources: config.sources
-        , outputDir: "output"
+        , outputDir: config.outputDirectory
         , emitTcorefn: config.emitTcorefn
         , forceBuild: config.forceBuild
         , jsonErrors: config.jsonErrors
@@ -92,13 +92,13 @@ compile config = Metrics.measure "backend total" \_ -> do
         }
       pure res.modules
     else
-      Metrics.measure "load TAST + sort" \_ -> coreFnModulesFromOutput "output"
+      Metrics.measure "load TAST + sort" \_ -> coreFnModulesFromOutput config.outputDirectory
   let
     modulesArray = Array.fromFoldable modules
     safeMixedModules = NativeMutableModule.classSafeModules modulesArray
 
   { directives, context, moduleFiles } <- Metrics.measure "prepare" \_ -> do
-    Project.prepare
+    Project.prepare config.outputDirectory
     directives <- loadDirectives
     nativeConstructors <- liftEffect (Ref.new Set.empty)
     moduleFiles <- liftEffect (Ref.new Nil)
@@ -106,7 +106,8 @@ compile config = Metrics.measure "backend total" \_ -> do
       { directives
       , moduleFiles
       , context:
-          { ffiDirectory: config.ffiDirectory
+          { outputDirectory: config.outputDirectory
+          , ffiDirectory: config.ffiDirectory
           , constructorArities: collectConstructorArities modulesArray
           , nativeConstructors
           , safeMixedModules
@@ -134,12 +135,14 @@ compile config = Metrics.measure "backend total" \_ -> do
     -- Accumulate in constant time, then restore the builder's dependency order.
     emitted <- Array.reverse <<< Array.fromFoldable <$> liftEffect (Ref.read moduleFiles)
     Project.finalize
-      { mainModule: config.mainModule
+      { outputDirectory: config.outputDirectory
+      , mainModule: config.mainModule
       , modules: emitted
       }
 
 type EmitContext =
-  { ffiDirectory :: Maybe String
+  { outputDirectory :: String
+  , ffiDirectory :: Maybe String
   , constructorArities :: Map String Int
   , nativeConstructors :: Ref.Ref (Set String)
   , safeMixedModules :: Set String
@@ -152,12 +155,12 @@ emitModule context source optimized = do
     Just nativeModule -> do
       _ <- liftEffect (Ref.modify (Set.union (Set.fromFoldable (NativeModule.constructorNames source))) context.nativeConstructors)
       ffi <- Ffi.loadModule context.ffiDirectory source
-      Project.writeModule name ffi (printModule nativeModule)
+      Project.writeModule context.outputDirectory name ffi (printModule nativeModule)
     Nothing -> case NativeMutableModule.compileMixedFor context.safeMixedModules source context.constructorArities of
       Just mixedModule -> do
         _ <- liftEffect (Ref.modify (Set.union (Set.fromFoldable (NativeMutableModule.constructorNames source))) context.nativeConstructors)
         ffi <- Ffi.loadModule context.ffiDirectory source
-        Project.writeModule name ffi (printModule mixedModule)
+        Project.writeModule context.outputDirectory name ffi (printModule mixedModule)
       Nothing -> emitFallback context name source optimized (AdtKernel.prepareModule source optimized)
 
 emitFallback :: EmitContext -> String -> Module Ann -> BackendModule -> Maybe AdtKernel.AdtModule -> Aff Project.ModuleFiles
@@ -169,7 +172,7 @@ emitFallback context name source optimized native = do
   wrappers <- liftEffect (Ref.modify (Set.union (nativeConstructorNames native)) context.nativeConstructors)
   let generated = translateOptimizedModuleWithThunks wrappers native thunks context.constructorArities optimized source
   ffi <- Ffi.loadModule context.ffiDirectory source
-  Project.writeModule name ffi (printModule generated)
+  Project.writeModule context.outputDirectory name ffi (printModule generated)
 
 collectConstructorArities :: Array (Module Ann) -> Map String Int
 collectConstructorArities = Array.foldl collect Map.empty

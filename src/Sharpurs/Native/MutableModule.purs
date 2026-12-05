@@ -95,7 +95,7 @@ compileMixed source@(Module module') arities = do
       Just _ -> false) attempted
   guard (Array.any (\item -> not (Array.null (planItem layout item).mutatedRoots)) nativeItems)
   fallbackGroups <- traverse (\item -> findBindingGroup source item.binding.name) fallbackItems
-  guard (Array.all (not <<< bindUsesOwnBinder layout module') fallbackGroups)
+  guard (Array.all (not <<< bindUsesOwnBinder layout source) fallbackGroups)
   definitions <- renderDefinitions layout (specializeNodes layout nativeItems)
   let
     prefix = modulePrefix layout.moduleName
@@ -392,11 +392,11 @@ isConstructor layout binding =
     Just _ -> true
     Nothing -> false
 
-guardEmptyForeign :: forall f c. { foreign :: Map Ident f, classDecls :: Array c | _ } -> Maybe Unit
+guardEmptyForeign :: forall f c r. { foreign :: Map Ident f, classDecls :: Array c | r } -> Maybe Unit
 guardEmptyForeign source =
   if Map.isEmpty source.foreign && Array.null source.classDecls then Just unit else Nothing
 
-exportedNamesOf :: { exports :: Array Ident | _ } -> Set String
+exportedNamesOf :: forall r. { exports :: Array Ident | r } -> Set String
 exportedNamesOf module' = Set.fromFoldable (map (\(Ident name) -> name) module'.exports)
 
 moduleName :: Layout -> ModuleName
@@ -674,8 +674,8 @@ classSafeModules modules =
       (map snd (Array.filter (\(Tuple consumer owner) -> consumer /= owner) consumers))
   in Set.fromFoldable (map moduleNameString modules) `Set.difference` unsafe
 
-bindUsesOwnBinder :: Layout -> { decls :: Array (Bind Ann) | _ } -> Bind Ann -> Boolean
-bindUsesOwnBinder layout module' group =
+bindUsesOwnBinder :: Layout -> Module Ann -> Bind Ann -> Boolean
+bindUsesOwnBinder layout (Module module') group =
   Array.elem layout.moduleName (moduleBinderOwners (Module (module' { decls = [ group ] })))
 
 moduleBinderOwners :: Module Ann -> Array String

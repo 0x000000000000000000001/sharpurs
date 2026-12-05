@@ -73,7 +73,11 @@ try {
     { args: ['--help=1'], message: 'Option --help does not take a value.' },
     { args: ['-h=yes'], message: 'Option -h does not take a value.' },
     { args: ['--help', '--unknown'], message: 'Unknown option: "--unknown"' },
-    ...['--bundle', '--output', '--rewrite-limit', '--autoload-path'].flatMap(flag => [
+    { args: ['--output'], message: 'Missing value for --output.' },
+    { args: ['--output', ''], message: 'Empty value for --output.' },
+    { args: ['--output='], message: 'Empty value for --output.' },
+    { args: ['--output=one', '--output', 'two'], message: 'Option --output may only be specified once.' },
+    ...['--bundle', '--rewrite-limit', '--autoload-path'].flatMap(flag => [
       { args: [flag], message: `Option ${flag} is not supported by Sharpurs; it was previously ignored.` },
       { args: [flag + '=ignored'], message: `Option ${flag} is not supported by Sharpurs; it was previously ignored.` },
     ]),

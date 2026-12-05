@@ -20,6 +20,7 @@ import Data.String.Pattern (Pattern(..))
 
 type Config =
   { mainModule :: String
+  , outputDirectory :: String
   , ffiDirectory :: Maybe String
   , spagoMode :: Boolean
   , spagoTest :: Boolean
@@ -37,6 +38,7 @@ data Command = Compile Config | ShowHelp
 
 data Option
   = MainModule
+  | OutputDirectory
   | FfiDirectory
   | SpagoPackage
   | Sources
@@ -44,6 +46,7 @@ data Option
 
 type Options =
   { mainModule :: Maybe String
+  , outputDirectory :: Maybe String
   , ffiDirectory :: Maybe String
   , spagoMode :: Boolean
   , spagoTest :: Boolean
@@ -61,6 +64,7 @@ type Options =
 defaultOptions :: Options
 defaultOptions =
   { mainModule: Nothing
+  , outputDirectory: Nothing
   , ffiDirectory: Nothing
   , spagoMode: false
   , spagoTest: false
@@ -81,6 +85,7 @@ parse arguments = do
   pure if options.helpRequested then ShowHelp
   else Compile
     { mainModule: fromMaybe "Main" options.mainModule
+    , outputDirectory: fromMaybe "output" options.outputDirectory
     , ffiDirectory: options.ffiDirectory
     , spagoMode: options.spagoMode
     , spagoTest: options.spagoTest
@@ -140,12 +145,13 @@ splitOption argument = case String.indexOf (Pattern "=") argument of
 recognize :: String -> Either String Option
 recognize = case _ of
   "--main" -> Right MainModule
+  "--output" -> Right OutputDirectory
   "--ffi" -> Right FfiDirectory
   "--spago-package" -> Right SpagoPackage
   "--sources" -> Right Sources
   "--censor-codes" -> Right CensorCodes
   name
-    | Array.elem name [ "--bundle", "--output", "--rewrite-limit", "--autoload-path" ] ->
+    | Array.elem name [ "--bundle", "--rewrite-limit", "--autoload-path" ] ->
         Left ("Option " <> name <> " is not supported by Sharpurs; it was previously ignored.")
     | hasLeadingDash name -> Left ("Unknown option: " <> show name)
     | otherwise -> Left ("Unexpected positional argument: " <> show name)
@@ -159,6 +165,8 @@ recordOption option value options
   | otherwise = case option of
       MainModule | isJust options.mainModule -> duplicate
       MainModule -> Right (options { mainModule = Just value })
+      OutputDirectory | isJust options.outputDirectory -> duplicate
+      OutputDirectory -> Right (options { outputDirectory = Just value })
       FfiDirectory | isJust options.ffiDirectory -> duplicate
       FfiDirectory -> Right (options { ffiDirectory = Just value })
       SpagoPackage | isJust options.spagoPackage -> duplicate
@@ -173,26 +181,28 @@ recordOption option value options
 optionName :: Option -> String
 optionName = case _ of
   MainModule -> "--main"
+  OutputDirectory -> "--output"
   FfiDirectory -> "--ffi"
   SpagoPackage -> "--spago-package"
   Sources -> "--sources"
   CensorCodes -> "--censor-codes"
 
 help :: String
-help = """Usage: sharpurs [--main MODULE] [--ffi DIRECTORY] [options]
+help = """Usage: sharpurs [--main MODULE] [--output DIRECTORY] [--ffi DIRECTORY] [options]
        sharpurs --help
 
 Compile PureScript directly from .purs sources (via embedded mu) or typed
-CoreFn from output/ into output/Main/Program.fsproj.
+CoreFn from <output>/ into <output>/Main/Program.fsproj.
 
 Options:
   --main MODULE         Module whose main is called (default: Main).
+  --output DIRECTORY    Build and cache directory (default: output).
   --ffi DIRECTORY       Additional native FFI search directory.
   --spago               Compile Spago project directly via embedded mu.
   --spago-test          Include test/**/*.purs when compiling a Spago project.
   --spago-package NAME  Select a workspace package from spago.lock.
   --sources GLOB        Compile explicit .purs file(s)/glob via mu (repeatable).
-  --from-corefn         Read pre-generated TAST corefn.json files from output/.
+  --from-corefn         Read pre-generated TAST corefn.json files from --output.
   --emit-tcorefn        Also emit corefn.json files when compiling via mu.
   --force               Bypass .mu-cache and recompile all modules.
   --strict              Fail on compiler warnings.

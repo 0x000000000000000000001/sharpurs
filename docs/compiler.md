@@ -95,18 +95,21 @@ suite; a shared selector or renderer does not decide native eligibility.
 
 `CLI.parse` is pure and accepts **user arguments only**, after `Main` drops Node's
 executable/script entries. Its result is `Either String Command`: a usage
-diagnostic, `ShowHelp`, or `Compile Config`. `Config` contains only the consumed
-`mainModule :: String` (default `Main`) and `ffiDirectory :: Maybe String`.
-`Main.compile` accepts this configuration directly; PBO still supplies TAST
-loading and optimizer directives, but no longer parses Sharpurs arguments.
+diagnostic, `ShowHelp`, or `Compile Config`. `Config` carries `mainModule :: String`
+(default `Main`), `outputDirectory :: String` (default `output`), `ffiDirectory :: Maybe String`,
+and the embedded `mu` frontend flags. `Main.compile` accepts this configuration
+directly; PBO still supplies TAST loading and optimizer directives, but no longer
+parses Sharpurs arguments.
 
 The parser walks tokens in order and validates the complete list. It recognizes
-`--main`, `--ffi`, `--help`/`-h`, and an empty final `--`. Valued options accept
-either a separate nonempty value or a value after the first `=`. A separate token
-beginning with `-` denotes another option, so a leading-dash value needs the equals
-form. Repeated valued options, unexpected positional arguments, missing/empty
-values and unknown options are errors. The four previously ignored PBO options
-have a specific unsupported-option diagnostic. Help does not bypass other errors.
+`--main`, `--output`, `--ffi`, the `mu` frontend flags, `--help`/`-h`, and an
+empty final `--`. Valued options accept either a separate nonempty value or a
+value after the first `=`. A separate token beginning with `-` denotes another
+option, so a leading-dash value needs the equals form. Repeated single-valued
+options, unexpected positional arguments, missing/empty values and unknown
+options are errors. The three previously ignored PBO options (`--bundle`,
+`--rewrite-limit`, `--autoload-path`) have a specific unsupported-option
+diagnostic. Help does not bypass other errors.
 
 Tokenization belongs to the caller: paths retain their spaces, Unicode and `=`
 characters. Spago's `backend.args` is an array; repeated `--backend-args` override

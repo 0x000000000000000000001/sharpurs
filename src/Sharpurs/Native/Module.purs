@@ -74,7 +74,7 @@ isConstructor layout binding =
     Just _ -> true
     Nothing -> false
 
-guardEmptyForeign :: forall f c. { foreign :: Map Ident f, classDecls :: Array c | _ } -> Maybe Unit
+guardEmptyForeign :: forall f c r. { foreign :: Map Ident f, classDecls :: Array c | r } -> Maybe Unit
 guardEmptyForeign source =
   if Map.isEmpty source.foreign && Array.null source.classDecls then Just unit else Nothing
 
