@@ -1,5 +1,15 @@
-# Keep handwritten compiler sources, host FFI and tests visible in reviews.
-# Only reproducible outputs and machine-readable validation reports are generated.
+# Show only F# and C# in GitHub's language statistics.
+* linguist-detectable=false
+*.fs linguist-detectable=true
+*.fs linguist-vendored=false
+*.fsx linguist-detectable=true
+*.fsx linguist-vendored=false
+*.fsi linguist-detectable=true
+*.fsi linguist-vendored=false
+*.cs linguist-detectable=true
+*.cs linguist-vendored=false
+
+# Keep generated artifacts collapsed in reviews.
 /bin/sharpurs.js linguist-generated=true
 /docs/assets/*.svg linguist-generated=true
 /docs/validation/*-validation.json linguist-generated=true
