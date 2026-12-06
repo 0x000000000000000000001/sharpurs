@@ -214,10 +214,13 @@ for (const stage of ['spago:build', 'sharpurs-alpha']) for (const signal of ['SI
     assert.equal(actual.result.timedOut, false, actual.log);
     assert.equal(actual.result.code, signal === 'SIGINT' ? 130 : 143, actual.log);
     assert.deepEqual(actual.calls, f.expected([stage]));
-    assert.ok(actual.log.includes('received:' + signal), actual.log);
     assert.ok(actual.log.includes('Interrupted by ' + signal), actual.log);
     assert.equal(alive(actual.state.pid), false, 'active phase exited');
     assert.equal(alive(actual.state.descendant), false, 'resistant descendant exited');
     assert.doesNotMatch(actual.log, /Summary:.*modules passed/);
+    // A direct child handles the signal before it exits. During a build,
+    // build.mjs can exit first and trigger group cleanup before the Spago
+    // descendant's queued signal handler has a chance to write its log.
+    if (stage === 'sharpurs-alpha') assert.ok(actual.log.includes('received:' + signal), actual.log);
   });
 }

@@ -17,6 +17,11 @@ async function sandbox(t) {
   return directory;
 }
 
+async function installTypedGuard(root) {
+  await mkdir(join(root, 'scripts/support'), { recursive: true });
+  await cp(new URL('../scripts/support/tast.mjs', import.meta.url), join(root, 'scripts/support/tast.mjs'));
+}
+
 test('child failures keep their exit code and complete logs', async t => {
   const directory = await sandbox(t);
   const log = join(directory, 'child.log');
@@ -57,15 +62,20 @@ async function buildFixture(t) {
   for (const path of ['scripts/support', 'node_modules/.bin', 'tools', 'bin']) await mkdir(join(root, path), { recursive: true });
   for (const path of ['node_modules/.bin', 'tools']) await mkdir(join(directory, path), { recursive: true });
   for (const path of ['scripts/build.mjs', 'scripts/support/process.mjs']) await cp(new URL('../' + path, import.meta.url), join(root, path));
+  await installTypedGuard(root);
   const { scripts } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   await writeFile(join(root, 'package.json'), JSON.stringify({ type: 'module', scripts: { build: scripts.build, prepare: scripts.prepare } }));
   const trace = join(directory, 'commands.jsonl');
   const installTool = async (path, name) => writeFile(path, `#!/usr/bin/env node
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(process.env.BUILD_TRACE, JSON.stringify({ tool: ${JSON.stringify(name)}, args, cwd: process.cwd() }) + '\\n');
 if (${JSON.stringify(name)} === 'legacy') process.exit(81);
 if (args[0] === process.env.FAIL_STAGE) { console.error('stage failed: ' + args[0]); process.exit(Number(process.env.FAIL_CODE)); }
+if (args[0] === 'build' && args.includes('-q')) {
+  mkdirSync('output/Main', { recursive: true });
+  writeFileSync('output/Main/corefn.json', JSON.stringify({ modulePath: 'src/Main.purs', dataDecls: [], classDecls: [] }));
+}
 `, { mode: 0o755 });
   await installTool(join(directory, 'node_modules/.bin/spago'), 'legacy');
   await installTool(join(directory, 'tools/spago'), 'selected');
@@ -231,10 +241,11 @@ test('CLI runner rejects stale success, restores caches and serializes invocatio
   const directory = await sandbox(t);
   for (const path of ['bin', 'node_modules/.bin', 'tests/passing', 'tests/runner/output/Main', 'tests/runner/.purmeta']) await mkdir(join(directory, path), { recursive: true });
   await cp(new URL('../bin/test', import.meta.url), join(directory, 'bin/test'));
+  await installTypedGuard(directory);
   await writeFile(join(directory, 'bin/pkg'), 'CORE_PACKAGES=()\n');
   await writeFile(join(directory, 'bin/sharpurs.js'), '// bundle marker');
   await writeFile(join(directory, 'bin/sharpurs'), '#!/bin/bash\necho "generation failed"\nexit 7\n', { mode: 0o755 });
-  await writeFile(join(directory, 'node_modules/.bin/spago'), '#!/bin/bash\nmkdir -p .purmeta\necho mutated > .purmeta/old\necho generated > .purmeta/new\n', { mode: 0o755 });
+  await writeFile(join(directory, 'node_modules/.bin/spago'), '#!/bin/bash\nmkdir -p .purmeta output/Main\necho mutated > .purmeta/old\necho generated > .purmeta/new\necho \'{"dataDecls":[],"classDecls":[]}\' > output/Main/corefn.json\n', { mode: 0o755 });
   await writeFile(join(directory, 'node_modules/.bin/dotnet'), '#!/bin/bash\necho stale-project-ran > unexpected\n', { mode: 0o755 });
   await writeFile(join(directory, 'tests/passing/Fixture.purs'), 'module Main where\n');
   await writeFile(join(directory, 'tests/runner/output/Main/Program.fsproj'), 'stale project');
@@ -261,12 +272,15 @@ async function fixtureSelection(t, names = ['A', 'B', 'C', 'TCOMutRec']) {
   const directory = await sandbox(t);
   for (const path of ['bin', 'node_modules/.bin', 'tests/passing']) await mkdir(join(directory, path), { recursive: true });
   await cp(process.env.FIXTURE_RUNNER_ORACLE || new URL('../bin/test', import.meta.url), join(directory, 'bin/test'));
+  await installTypedGuard(directory);
   await writeFile(join(directory, 'bin/pkg'), 'CORE_PACKAGES=()\n');
   await writeFile(join(directory, 'bin/sharpurs.js'), '// bundle marker');
   await writeFile(join(directory, 'bin/sharpurs'), '#!/bin/sh\nmkdir -p output/Main\necho project > output/Main/Program.fsproj\n', { mode: 0o755 });
   await writeFile(join(directory, 'node_modules/.bin/spago'), `#!/usr/bin/env node
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 appendFileSync(process.env.FIXTURE_TRACE, JSON.stringify(readFileSync('src/Main.purs', 'utf8')) + '\\n');
+mkdirSync('output/Main', { recursive: true });
+writeFileSync('output/Main/corefn.json', JSON.stringify({ modulePath: 'src/Main.purs', dataDecls: [], classDecls: [] }));
 `, { mode: 0o755 });
   await writeFile(join(directory, 'node_modules/.bin/dotnet'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   for (const name of names) await writeFile(join(directory, 'tests/passing', name + '.purs'), `module ${name} where\n`);

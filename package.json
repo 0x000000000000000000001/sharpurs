@@ -36,6 +36,8 @@
     "test:thunk-kernel": "node tests/thunk-kernel.mjs",
     "test:constructor-typeapp": "node tests/constructor-typeapp.mjs",
     "test:native-mutable": "node tests/native-mutable.mjs",
+    "test:native-apply": "node tests/native-apply.mjs",
+    "test:native-strings": "node tests/native-strings.mjs",
     "prepare": "npm run build"
   },
   "dependencies": {

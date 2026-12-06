@@ -11,7 +11,6 @@ module Sharpurs.Native.Layout
 import Prelude
 
 import Data.Array as Array
-import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Traversable (traverse)

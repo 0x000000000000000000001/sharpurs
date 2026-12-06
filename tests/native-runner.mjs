@@ -34,17 +34,24 @@ async function fixture(t, profile = 'file', preferred = 'sharp') {
   const tools = join(directory, 'tools'), workspaces = join(directory, 'workspaces');
   const trace = join(directory, 'trace.jsonl'), ready = join(directory, 'ready.json'), log = join(directory, 'run.log');
   for (const dir of [root, module, dependency, tools, workspaces, join(directory, 'home')]) await mkdir(dir, { recursive: true });
-  for (const name of ['bin/modtest', 'tools/modtest-runner.mjs', 'tools/native-test-runner.mjs', 'scripts/build.mjs', 'scripts/support/process.mjs']) {
+  for (const name of ['bin/modtest', 'tools/modtest-runner.mjs', 'tools/native-test-runner.mjs', 'scripts/build.mjs', 'scripts/support/process.mjs', 'scripts/support/tast.mjs']) {
     const target = join(root, name);
     await mkdir(resolve(target, '..'), { recursive: true });
     await cp(new URL('../' + name, import.meta.url), target);
   }
-  for (const repo of [root, module, dependency, join(directory, 'purescript-backend-optimizer-sharpurs')]) {
+  for (const repo of [root, module, dependency, join(directory, 'purescript-backend-optimizer'), join(directory, 'mu')]) {
     for (const name of ['src', 'test', 'bin', 'output/Main', '.spago', '.cache', '.purmeta']) await mkdir(join(repo, name), { recursive: true });
     for (const name of ['src/source.purs', 'test/test.purs', 'spago.yaml', 'spago.lock', 'output/Main/Program.fsproj', '.spago/sentinel', '.cache/sentinel', '.purmeta/sentinel']) {
       await writeFile(join(repo, name), name === 'spago.yaml' ? 'original profile\n' : 'original ' + name);
     }
   }
+  await writeFile(join(root, 'spago.lock'), JSON.stringify({ packages: {
+    'backend-optimizer': { type: 'local', path: '../../purescript-backend-optimizer' },
+    mu: { type: 'local', path: '../../mu' },
+    dep: { type: 'local', path: '../sharpurs-dep' },
+    selected: { type: 'local', path: '../sharpurs-alpha spaced' },
+  } }));
+  await writeFile(join(directory, 'mu/bin/generated-compiler'), 'generated executable');
   await writeFile(join(root, 'package.json'), '{"type":"module","scripts":{"build":"node scripts/build.mjs"}}\n');
   await writeFile(join(root, 'bin/sharpurs.js'), '// installed bundle\n');
   await writeFile(join(module, 'original.yaml'), 'linked profile\n');
@@ -66,7 +73,17 @@ console.log('stdout:' + stage); console.error('stderr:' + stage);
 for (const dir of ['output/Main', '.spago', '.cache', '.purmeta']) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'new'), stage); }
 writeFileSync('spago.yaml', 'tool changed private profile\\n');
 if (existsSync('../sharpurs-dep')) writeFileSync('../sharpurs-dep/src/source.purs', 'tool changed private dependency');
+if (stage === 'compiler-build') {
+  for (const dependency of ['purescript-backend-optimizer', 'mu']) {
+    const source = '../../' + dependency + '/src/source.purs';
+    if (existsSync(source)) writeFileSync(source, 'tool changed private compiler dependency');
+  }
+}
 if (stage === process.env.NATIVE_FAIL) process.exit(7);
+if (stage === 'spago') {
+  mkdirSync('output/Test.Main', { recursive: true });
+  writeFileSync('output/Test.Main/corefn.json', JSON.stringify(process.env.NATIVE_UNTYPED ? {} : { dataDecls: [], classDecls: [] }));
+}
 if (stage === 'sharpurs' && process.env.NATIVE_PROJECT !== 'missing') {
   for (const ext of process.env.NATIVE_PROJECT === 'both' ? ['fsproj', 'csproj'] : [process.env.NATIVE_PROJECT || 'fsproj']) writeFileSync('output/Main/Program.' + ext, 'generated');
 }
@@ -92,6 +109,11 @@ if (stage === process.env.NATIVE_PAUSE) {
     SPAGO: join(tools, 'spago'), DOTNET: join(tools, 'dotnet'), NATIVE_TRACE: trace, NATIVE_READY: ready,
     SHARPURS_NATIVE_ARTIFACTS: workspaces, TMPDIR: directory };
   let child, before;
+  const snapshotInputs = async () => ({
+    layout: await snapshot(layout),
+    pbo: await snapshot(join(directory, 'purescript-backend-optimizer')),
+    mu: await snapshot(join(directory, 'mu')),
+  });
   t.after(async () => {
     if (child?.pid && alive(child.pid)) kill(child.pid);
     try {
@@ -120,14 +142,14 @@ if (stage === process.env.NATIVE_PAUSE) {
   };
   const run = async (args = [], extraEnv = {}) => {
     await writeFile(trace, '');
-    before = await snapshot(layout);
+    before = await snapshotInputs();
     const result = await runLogged(join(module, 'bin/test'), args, { cwd: directory,
       env: { ...env, ...extraEnv }, log, timeout: 15_000 });
     return collect(args, result);
   };
   const interrupt = async (stage, signal, nested = false) => {
     await writeFile(trace, '');
-    before = await snapshot(layout);
+    before = await snapshotInputs();
     const file = await open(log, 'w');
     const command = nested ? join(root, 'bin/modtest') : join(module, 'bin/test');
     const args = nested ? ['alpha spaced'] : stage.startsWith('compiler') ? ['-c'] : [];
@@ -148,8 +170,8 @@ if (stage === process.env.NATIVE_PAUSE) {
       return { ...await collect(args, result), state };
     } finally { clearTimeout(timer); await file.close(); }
   };
-  return { directory, module, dependency, workspaces, run, interrupt,
-    preserved: async () => assert.deepEqual(await snapshot(layout), before, 'all checkout bytes, mtimes, modes and links preserved') };
+  return { directory, root, module, dependency, workspaces, run, interrupt,
+    preserved: async () => assert.deepEqual(await snapshotInputs(), before, 'all checkout bytes, mtimes, modes and links preserved') };
 }
 
 for (const profile of ['file', 'relative', 'absolute', 'dangling', 'absent']) {
@@ -164,7 +186,7 @@ for (const profile of ['file', 'relative', 'absolute', 'dangling', 'absent']) {
     assert.deepEqual(actual.calls[0].args, ['build']);
     assert.ok(actual.calls.every(x => x.cwd.startsWith(actual.workspace + '/layout/')));
     if (!failure) {
-      assert.deepEqual(actual.calls[1].args, ['--main', 'Test.Main']);
+      assert.deepEqual(actual.calls[1].args, ['--from-corefn', '--main', 'Test.Main']);
       assert.deepEqual(actual.calls[2].args, ['run', '-c', 'Release', '-v', 'q', '--nologo', '--project', 'output/Main/Program.fsproj']);
     }
     const report = JSON.parse(await readFile(join(actual.workspace, 'results.json'), 'utf8'));
@@ -193,6 +215,53 @@ for (const failure of ['', 'compiler-build', 'compiler-bundle']) test(`native cl
   const stages = ['compiler-build', 'compiler-bundle', 'spago', 'sharpurs', 'dotnet'];
   assert.deepEqual(actual.calls.map(x => x.stage), stages.slice(0, failure ? stages.indexOf(failure) + 1 : 5));
   assert.ok(actual.calls.every(x => x.cwd.startsWith(actual.workspace + '/layout/')));
+  for (const name of ['purescript-backend-optimizer', 'mu']) {
+    assert.equal(await readFile(join(actual.workspace, name, 'src/source.purs'), 'utf8'), 'tool changed private compiler dependency');
+    for (const omitted of ['output', '.spago', '.purmeta', 'bin', 'test']) {
+      await assert.rejects(lstat(join(actual.workspace, name, omitted)), { code: 'ENOENT' });
+    }
+  }
+  if (!failure) assert.equal(actual.calls.find(call => call.stage === 'spago').profile, 'sharp profile\n');
+  await f.preserved();
+});
+
+test('native clean rebuild rejects dependency paths outside its private workspace', async t => {
+  const f = await fixture(t);
+  await writeFile(join(f.root, 'spago.lock'), JSON.stringify({ packages: {
+    escape: { type: 'local', path: f.dependency },
+  } }));
+  const actual = await f.run(['--clean']);
+  assert.equal(actual.result.code, 1, actual.log);
+  assert.deepEqual(actual.calls, []);
+  assert.match(actual.log, /Local compiler dependency escape escapes the private workspace/);
+  await f.preserved();
+});
+
+test('native clean rebuild copies a parent dependency after its child', async t => {
+  const f = await fixture(t);
+  for (const name of ['shared', 'shared/child']) {
+    await mkdir(join(f.directory, name, 'src'), { recursive: true });
+    await writeFile(join(f.directory, name, 'src/source.purs'), name);
+    await writeFile(join(f.directory, name, 'spago.yaml'), 'package configuration');
+  }
+  await writeFile(join(f.root, 'spago.lock'), JSON.stringify({ packages: {
+    child: { type: 'local', path: '../../shared/child' },
+    parent: { type: 'local', path: '../../shared' },
+  } }));
+  const actual = await f.run(['--clean']);
+  assert.equal(actual.result.code, 0, actual.log);
+  for (const name of ['shared', 'shared/child']) {
+    assert.equal(await readFile(join(actual.workspace, name, 'src/source.purs'), 'utf8'), name);
+    assert.equal(await readFile(join(actual.workspace, name, 'spago.yaml'), 'utf8'), 'package configuration');
+  }
+  await f.preserved();
+});
+
+test('native runner rejects untyped CoreFn before generation or .NET', async t => {
+  const f = await fixture(t), actual = await f.run([], { NATIVE_UNTYPED: '1' });
+  assert.equal(actual.result.code, 1, actual.log);
+  assert.deepEqual(actual.calls.map(call => call.stage), ['spago']);
+  assert.match(actual.log, /Expected typed CoreFn.*dataDecls.*classDecls/);
   await f.preserved();
 });
 

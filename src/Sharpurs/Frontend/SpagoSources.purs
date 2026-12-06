@@ -1,7 +1,7 @@
+-- | Resolve source files, FFI package roots and warning settings from Spago metadata.
 module Sharpurs.Frontend.SpagoSources
   ( SpagoOptions
   , SpagoProject
-  , discoverSpagoSources
   , discoverSpagoProject
   ) where
 
@@ -50,18 +50,16 @@ type LockPkg =
   , dependencies :: Array String
   }
 
+type LockFile =
+  { workspacePackages :: Object WsPkg, packages :: Object LockPkg }
+
 type SpagoProject =
   { files :: Array String
   , packageDirs :: Array String
   , censorWarnings :: Array String
   }
 
--- | Pure PureScript source discovery from `spago.lock` + `spago.yaml` (zero `spago` CLI process).
--- | Expands all workspace + transitive dependency `.purs` globs directly via `Sharpurs.Frontend.MuHost.expandGlobs`.
-discoverSpagoSources :: SpagoOptions -> Effect (Either String (Array String))
-discoverSpagoSources opts = map (map _.files) (discoverSpagoProject opts)
-
--- | Discover Spago sources, package root directories (for `go-dependencies.json`),
+-- | Discover Spago sources, package root directories for FFI discovery,
 -- | and `package.build.censorProjectWarnings` directly from `spago.yaml` + `spago.lock`.
 discoverSpagoProject :: SpagoOptions -> Effect (Either String SpagoProject)
 discoverSpagoProject opts = do
@@ -107,29 +105,40 @@ discoverSpagoProject opts = do
         if Array.null selectedWs then
           pure (Left ("sharpurs: no matching workspace package found in " <> lockPath))
         else do
-          let
-            rootDeps =
-              Array.concatMap
-                (\(Tuple _ pkg) ->
-                  pkg.coreDeps <> (if opts.includeTests then pkg.testDeps else [])
-                )
-                selectedWs
-            reachable = collectTransitiveDeps lock.workspacePackages lock.packages rootDeps
-            wsRoots =
-              map (\(Tuple _ pkg) -> cleanRelPath wsDir pkg.path) selectedWs
-            wsGlobs =
-              Array.concatMap
-                (\base ->
-                  [ joinPath base "src/**/*.purs" ]
-                    <> (if opts.includeTests then [ joinPath base "test/**/*.purs" ] else [])
-                )
-                wsRoots
-          depEntries <- Array.catMaybes <$> traverse (resolveDepEntry wsDir yamlExtraPaths lock.workspacePackages lock.packages) (Array.fromFoldable reachable)
-          let
-            depGlobs = map _.glob depEntries
-            depDirs = map _.root depEntries
-          files <- Host.expandGlobs (wsGlobs <> depGlobs)
-          pure (Right { files, packageDirs: wsRoots <> depDirs, censorWarnings })
+          sources <- discoverPackageSources opts wsDir yamlExtraPaths lock selectedWs
+          pure (Right { files: sources.files, packageDirs: sources.packageDirs, censorWarnings })
+
+discoverPackageSources
+  :: SpagoOptions
+  -> String
+  -> Map String String
+  -> LockFile
+  -> Array (Tuple String WsPkg)
+  -> Effect { files :: Array String, packageDirs :: Array String }
+discoverPackageSources opts wsDir yamlExtraPaths lock selectedWs = do
+  let
+    rootDeps =
+      Array.concatMap
+        (\(Tuple _ pkg) ->
+          pkg.coreDeps <> (if opts.includeTests then pkg.testDeps else [])
+        )
+        selectedWs
+    reachable = collectTransitiveDeps lock.workspacePackages lock.packages rootDeps
+    wsRoots =
+      map (\(Tuple _ pkg) -> cleanRelPath wsDir pkg.path) selectedWs
+    wsGlobs =
+      Array.concatMap
+        (\base ->
+          [ joinPath base "src/**/*.purs" ]
+            <> (if opts.includeTests then [ joinPath base "test/**/*.purs" ] else [])
+        )
+        wsRoots
+  depEntries <- Array.catMaybes <$> traverse (resolveDepEntry wsDir yamlExtraPaths lock.workspacePackages lock.packages) (Array.fromFoldable reachable)
+  let
+    depGlobs = map _.glob depEntries
+    depDirs = map _.root depEntries
+  files <- Host.expandGlobs (wsGlobs <> depGlobs)
+  pure { files, packageDirs: wsRoots <> depDirs }
 
 resolveDepEntry
   :: String
@@ -205,7 +214,7 @@ collectTransitiveDeps wsPkgs lockPkgs seeds = go Set.empty seeds
           in
             go nextVisited (tail <> unseen)
 
-decodeLockFile :: String -> Either String { workspacePackages :: Object WsPkg, packages :: Object LockPkg }
+decodeLockFile :: String -> Either String LockFile
 decodeLockFile text = do
   json <- jsonParser text
   case decodeRoot json of

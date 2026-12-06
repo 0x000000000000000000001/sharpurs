@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { clone, annotation, annotatedType, sourceBinding, sourceBindings, sourceApplication,
+import { clone, annotation, annotatedType, sourceBinding, sourceBindings, sourceLambdas, sourceApplication,
   sourceTypeApp, sourceVariable, findNodes } from "./support/ast.mjs";
 import { compileFixtures, copyFixtures, packageSource, runFsharp, withFixtureDirectory } from "./support/fixtures.mjs";
-import { readCoreFn } from "./support/corefn.mjs";
+import { readCoreFn, readPreparedCoreFn } from "./support/corefn.mjs";
 import { helpers as preludeFs } from "../output/Sharpurs.Runtime/index.js";
 import * as C from "../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as Usage from "../output/PureScript.Backend.Optimizer.CoreFn.Usage/index.js";
@@ -61,9 +61,32 @@ await withFixtureDirectory("sharpurs-int-aliases-", { transcript }, async direct
     join(prelude, "**/*.purs"),
   ], { transcript });
   const modules = await readCoreFn(directory);
-  const arithCore = modules.get("IntArithmetic");
-  const cmpCore = modules.get("IntCompare");
-  assert.ok(arithCore && cmpCore, "real fork-Purs fixtures parsed");
+  const rawArithmetic = modules.get("IntArithmetic");
+  const rawComparison = modules.get("IntCompare");
+  assert.ok(rawArithmetic && rawComparison, "real fork-Purs fixtures parsed");
+
+  // The fork already lifts canonical dictionary applications into aliases.
+  // Check that real input before constructing further synthetic mutations.
+  const arithCore = expandModule(rawArithmetic);
+  const cmpCore = expandModule(rawComparison);
+  for (const [raw, prepared, bindingName, selector] of [
+    [rawArithmetic, arithCore, "addInt", arithSelections],
+    [rawArithmetic, arithCore, "subInt", arithSelections],
+    [rawComparison, cmpCore, "less", cmpSelections],
+    [rawComparison, cmpCore, "greater", cmpSelections],
+  ]) {
+    const body = sourceLambdas(sourceBinding(raw, bindingName).expression, 2, bindingName).body;
+    const alias = sourceVariable(sourceApplication(body, 2, `${bindingName} real alias call`).head);
+    yes(alias.owner instanceof Just && alias.owner.value0 === raw.name,
+      `${bindingName}: real fork emits a module-local alias call`);
+    const originalAlias = sourceBinding(raw, alias.name);
+    yes(selector(sourceBinding(raw, bindingName).node).length === 0,
+      `${bindingName}: real alias hides the canonical operation`);
+    yes(selector(sourceBinding(prepared, bindingName).node).length === 1,
+      `${bindingName}: real fork alias expands to one native operation`);
+    assert.deepEqual(sourceBinding(prepared, alias.name).expression, originalAlias.expression,
+      `${bindingName}: real alias declaration remains available`); checks++;
+  }
 
   // 1. Canonical arithmetic aliases (add, sub) and comparison aliases (less, greater).
   for (const [label, core, bindingName, aliasName, selector] of [
@@ -75,11 +98,12 @@ await withFixtureDirectory("sharpurs-int-aliases-", { transcript }, async direct
     const aliased = liftToCseAlias(core, bindingName, aliasName, { exportAlias: true });
     // Attach a synthetic sourceUsage on an untouched lambda to verify invalidation on rewrite.
     const usageMarker = new Just({
-      bindingUsage: new Just({ binding: { moduleName: aliased.name, id: 777 }, hasEscapingUseContext: false, maxUses: new Just(1) }),
+      bindingUsage: new Just({ binding: { moduleName: aliased.name, bindingId: 777 }, hasEscapingUseContext: new Just(false), maxUses: new Just(1) }),
       variableUse: Nothing.value,
     });
     const fnLambda = sourceBinding(aliased, bindingName).expression;
     annotation(fnLambda).sourceUsage = usageMarker;
+    yes(Usage.validateSourceUsageModule(aliased) instanceof Right, `${label}: source usage marker is valid before rewriting`);
 
     yes(selector(sourceBinding(aliased, bindingName).node).length === 0, `${label}: raw alias hides operation before pass`);
     const expanded = expandModule(aliased);
@@ -138,7 +162,7 @@ await withFixtureDirectory("sharpurs-int-aliases-", { transcript }, async direct
     const dictApp = clone(addCall.nodes[0].node);
     const fnType = annotation(dictApp).type.value0;
     const usageMarker = new Just({
-      bindingUsage: new Just({ binding: { moduleName: untouched.name, id: 888 }, hasEscapingUseContext: false, maxUses: new Just(1) }),
+      bindingUsage: new Just({ binding: { moduleName: untouched.name, bindingId: 888 }, hasEscapingUseContext: new Just(false), maxUses: new Just(1) }),
       variableUse: Nothing.value,
     });
     annotation(sourceBinding(untouched, "addInt").expression).sourceUsage = usageMarker;
@@ -304,7 +328,7 @@ depth (T _ a _ b) = 1 + maxInt (depth a) (depth b)
 `;
   await writeFile(join(directory, "AliasedTree.purs"), treePurs);
   compileFixtures(directory, [join(directory, "AliasedTree.purs"), join(prelude, "**/*.purs")], { transcript });
-  const treeCore = (await readCoreFn(directory)).get("AliasedTree");
+  const treeCore = (await readPreparedCoreFn(directory)).get("AliasedTree");
   assert.ok(treeCore, "AliasedTree compiled");
   yes(NativeMutable.compileMixed(treeCore)(Map.empty) instanceof Just,
     "AliasedTree: baseline compiles via compileMixed before lifting aliases");

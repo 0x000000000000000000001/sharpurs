@@ -21,7 +21,7 @@ import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.Traversable (traverse)
@@ -30,7 +30,6 @@ import Sharpurs.Native.IR (NativeCase, NativeExpr(..), NativeParameter, NativePr
 import Sharpurs.Native.MutableIR (Location(..), MutableExpr(..), MutableStmt(..))
 import Sharpurs.Native.Pattern (NativePattern(..))
 import Sharpurs.Native.Types (Constructor, Layout, NativeType(..))
-import Sharpurs.Native.Types as NativeTypes
 
 type Plan =
   { expression :: NativeExpr
@@ -170,7 +169,7 @@ planCase layout owned targets case' = do
   collected <- collectInputs layout targets case'.patterns
   guard (Array.length collected.nodes <= 10)
   let assignment = bestAssignment collected.aliases outputNodes collected.nodes
-  rootInput <- Map.lookup 0 assignment
+  _ <- Map.lookup 0 assignment
   guard (Map.size assignment > 0)
   guard (Array.all (\input -> Set.member input.root owned) (mappedInputNodes assignment collected.nodes))
   let
@@ -289,7 +288,6 @@ treeField layout ty pattern = case pattern of
   PatternBoolean value -> Just (TreeLiteral (NativeBooleanLit value))
   PatternString value -> Just (TreeLiteral (NativeStringLit value))
   PatternConstructor _ _ -> TreeChild <$> patternTree layout ty pattern
-  _ -> Nothing
 
 numberInput :: Int -> Array Int -> String -> NativeType -> InputTree -> CollectedInput
 numberInput start path rootName rootType (InputTree constructor nodeType aliases treeFields) =
@@ -352,9 +350,9 @@ flattenOutput :: Layout -> OutputTree -> Maybe (Array OutputNode)
 flattenOutput layout = numberOutput layout 0
 
 numberOutput :: Layout -> Int -> OutputTree -> Maybe (Array OutputNode)
-numberOutput layout start (OutputTree constructor fields) = do
+numberOutput layout start (OutputTree constructor treeFields) = do
   info <- findConstructor layout constructor
-  numbered <- numberFields (start + 1) 0 fields
+  numbered <- numberFields (start + 1) 0 treeFields
   let
     node =
       { index: start
@@ -499,8 +497,6 @@ buildPlan aliases assignment outputs inputs =
     writes = Array.foldr writeNode rootValue (Map.toUnfoldable assignment :: Array (Tuple Int Int))
   in inputLets (newLets writes)
   where
-  _unused = aliases
-
   inputAliases = Map.fromFoldable
     (map (\input -> Tuple input.index (inputAlias input)) inputs)
 

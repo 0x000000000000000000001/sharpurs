@@ -108,7 +108,7 @@ lowerBinding parameters expression = do
   let
     initial = { nextValue: 0, nextBlock: 1, blocks: [], label: "entry", instructions: [] }
     seeded = Array.foldl
-      (\state (Tuple index parameter) ->
+      (\state (Tuple index _) ->
         let allocated = freshValue state.builder
         in { values: Array.snoc state.values allocated.value
            , builder: allocated.builder
@@ -264,7 +264,7 @@ lowerMatch env targets cases fallback builder = do
             moved = lowered.builder { instructions = Array.snoc lowered.builder.instructions (Move lowered.value resultValue) }
           Just (finish (Jump joinLabel) moved)
       Just { head: case', tail } -> do
-        tested <- lowerPatterns currentEnv targetValues case'.patterns current
+        tested <- lowerPatterns targetValues case'.patterns current
         let
           bodyLabel = freshLabel tested.builder
           nextLabel = freshLabel bodyLabel.builder
@@ -275,8 +275,8 @@ lowerMatch env targets cases fallback builder = do
           bodyFinished = finish (Jump joinLabel) bodyMoved
         compileCases currentEnv targetValues tail remainingFallback resultValue joinLabel (start nextLabel.label bodyFinished)
 
-lowerPatterns :: Map String Value -> Array Value -> Array NativePattern -> Builder -> Maybe { condition :: Value, bindings :: Map String Value, builder :: Builder }
-lowerPatterns env targets patterns builder = case go targets patterns builder [] Map.empty of
+lowerPatterns :: Array Value -> Array NativePattern -> Builder -> Maybe { condition :: Value, bindings :: Map String Value, builder :: Builder }
+lowerPatterns targets patterns builder = case go targets patterns builder [] Map.empty of
   Nothing -> Nothing
   Just lowered ->
     let combined = combineConditions lowered.conditions lowered.builder

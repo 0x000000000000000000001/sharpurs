@@ -13,12 +13,13 @@ async function fixture(t) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const root = join(directory, 'compiler with spaces');
   const runner = join(root, 'tests/runner');
-  for (const path of ['bin', 'scripts', 'node_modules/.bin', 'tests/passing/A', 'tests/runner/src',
+  for (const path of ['bin', 'scripts/support', 'node_modules/.bin', 'tests/passing/A', 'tests/runner/src',
     'tests/runner/.purmeta', 'tests/runner/output/Main', 'tests/runner/output/Old', 'tests/runner/.spago']) {
     await mkdir(join(root, path), { recursive: true });
   }
   await mkdir(join(directory, 'temporary'));
   await cp(process.env.FIXTURE_RUNNER_ORACLE || new URL('../bin/test', import.meta.url), join(root, 'bin/test'));
+  await cp(new URL('../scripts/support/tast.mjs', import.meta.url), join(root, 'scripts/support/tast.mjs'));
   await writeFile(join(root, 'bin/pkg'), 'CORE_PACKAGES=()\n');
   await writeFile(join(root, 'bin/sharpurs.js'), '// bundle marker');
   await writeFile(join(root, 'tests/passing/A.purs'), 'module Chosen where\n');
@@ -39,6 +40,8 @@ const tool = ${JSON.stringify(tool)};
 appendFileSync(process.env.RUNNER_TRACE, JSON.stringify({ tool, args: process.argv.slice(2),
   source: existsSync('src/Main.purs') ? readFileSync('src/Main.purs', 'utf8') : null }) + '\\n');
 if (tool === 'spago') {
+  mkdirSync('output/Main', { recursive: true });
+  writeFileSync('output/Main/corefn.json', JSON.stringify(process.env.RUNNER_UNTYPED ? {} : { modulePath: 'src/Main.purs', dataDecls: [], classDecls: [] }));
   mkdirSync('.purmeta', { recursive: true });
   writeFileSync('.purmeta/old', 'mutated cache');
   writeFileSync('.purmeta/new', 'new cache entry');
@@ -106,6 +109,15 @@ process.exit(result.status ?? 1);
   };
   return { directory, root, runner, run, restored, beforeCache };
 }
+
+test('runner rejects untyped CoreFn before backend generation', async t => {
+  const f = await fixture(t);
+  const actual = await f.run(['A'], { RUNNER_UNTYPED: '1' });
+  assert.equal(actual.result.code, 1, actual.log);
+  assert.deepEqual(actual.calls.map(call => call.tool), ['spago']);
+  assert.match(actual.log, /Expected typed CoreFn.*dataDecls.*classDecls/);
+  await f.restored();
+});
 
 for (const fault of ['create-source', 'lock-owner', 'temporary', 'save-cache', 'copy-source', 'copy-foreign',
   'copy-companion', 'clear-source', 'clear-stale', 'publish-config', 'clean-build']) {

@@ -1,6 +1,5 @@
--- | Minimal F# renderer for the native IR. It is intentionally not yet
--- | connected to the project writer; unsupported expressions reject instead of
--- | silently changing the boxed path.
+-- | F# renderer for whole-module native compilation. Unsupported expressions
+-- | reject this route so the module can use the mixed or boxed generator.
 module Sharpurs.Native.Emit
   ( renderTypeDeclarations
   , renderConstructor
@@ -20,7 +19,7 @@ import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Qualified(..))
-import Sharpurs.Native.IR (NativeCase, NativeExpr(..), NativeParameter, NativePrimitive(..))
+import Sharpurs.Native.IR (NativeExpr(..), NativeParameter, NativePrimitive(..))
 import Sharpurs.Native.Pattern (NativePattern(..))
 import Sharpurs.Native.Types (Constructor, Layout, NativeType(..), nativeTypeName)
 import Sharpurs.Names as Names
@@ -31,9 +30,9 @@ renderTypeDeclarations layout =
   where
   renderDeclaration index (Tuple name constructors) =
     (if index == 0 then "type " else "and ") <> name <> " =\n"
-      <> String.joinWith "\n" (map renderConstructor constructors)
+      <> String.joinWith "\n" (map renderConstructorCase constructors)
 
-  renderConstructor constructor =
+  renderConstructorCase constructor =
     "    | " <> constructor.name
       <> if Array.null constructor.fields then ""
          else " of " <> String.joinWith " * " (map nativeTypeName constructor.fields)
@@ -67,7 +66,7 @@ renderExpr = case _ of
   NativeApply function arguments -> do
     functionCode <- renderExpr function
     argumentCodes <- traverse renderExpr arguments
-    pure ("(" <> functionCode <> String.joinWith "" (map (\argument -> " " <> argument) argumentCodes) <> ")")
+    pure ("(" <> functionCode <> String.joinWith "" (map (\argument -> " (" <> argument <> ")") argumentCodes) <> ")")
   NativeLet name type' value body -> do
     valueCode <- renderExpr value
     bodyCode <- renderExpr body

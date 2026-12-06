@@ -104,7 +104,7 @@ await withFixtureDirectory('sharpurs-ffi-support-', { artifacts, transcript }, a
   };
   const emitted = new globalThis.Map();
   const modules = [];
-  await runAff(Project.prepare);
+  await runAff(Project.prepare('output'));
   for (const [shortName, required] of Object.entries(names)) {
     let foreign = Map.empty;
     for (const name of required) foreign = Map.insert(C.ordIdent)(name)(shortName === 'Missing' ? missing[name] : Nothing.value)(foreign);
@@ -124,14 +124,14 @@ await withFixtureDirectory('sharpurs-ffi-support-', { artifacts, transcript }, a
       yes(ffi.csharp instanceof Just, 'C# implementation remains available');
       equal(ffi.csharp.value0, await readFile(join(sourceDirectory, `${shortName}.cs`), 'utf8'), 'C# source is preserved verbatim');
     } else yes(ffi.csharp instanceof Nothing, 'no C# source invented');
-    modules.push(await runAff(Project.writeModule(source.name)(ffi)('')));
+    modules.push(await runAff(Project.writeModule('output')(source.name)(ffi)('')));
   }
   equal(emitted.get('Empty').fsharp, '', 'empty module needs no stubs');
   yes(emitted.get('Search').fsharp.includes('let value = 73'), 'configured directory supplies the native file');
   equal(await readFile(join(directory, 'output/Main/Fixture.Both.cs'), 'utf8'), await readFile(join(fixtures, 'Both.cs'), 'utf8'), 'Project writes C# even when F# owns the wrappers');
 
-  modules.push(await runAff(Project.writeModule('Entry')({ fsharp: '', csharp: Nothing.value })(await readFile(join(backend, 'tests/ffi-support.fsx'), 'utf8'))));
-  await runAff(Project.finalize({ mainModule: 'Entry', modules }));
+  modules.push(await runAff(Project.writeModule('output')('Entry')({ fsharp: '', csharp: Nothing.value })(await readFile(join(backend, 'tests/ffi-support.fsx'), 'utf8'))));
+  await runAff(Project.finalize({ outputDirectory: 'output', mainModule: 'Entry', modules }));
   const result = command(process.env.DOTNET || 'dotnet', ['run', '-c', 'Release', '--nologo', '--project', 'output/Main/Program.fsproj'], directory,
     { transcript, timeout: 120_000 });
   assert.doesNotMatch(result.stdout + result.stderr, /warning FS\d+/, 'native FFI fixtures compile without F# warnings');

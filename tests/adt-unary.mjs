@@ -91,9 +91,10 @@ await withFixtureDirectory("sharpurs-adt-unary-", { artifacts, transcript }, asy
   });
   const header = `let (|LitInt|_|) (expected: int) (value: obj) = if value :? int && unbox value = expected then Some() else None\n`;
   const foreign = await fsharpFixture("adt-interop/Foreign.fs"); // Same AdtConsumer FFI.
+  const dictionaries = await fsharpFixture("support/IntDictionaries.fs");
   const runtime = await fsharpFixture("adt-unary/Runtime.fs");
   const fsx = join(directory, "adt-unary.fsx");
-  const source = [preludeFs, header, producerFs, foreign, consumerFs, runtime].join("\n\n");
+  const source = [preludeFs, header, dictionaries, producerFs, foreign, consumerFs, runtime].join("\n\n");
   await writeFile(fsx, source);
   if (artifacts) {
     await mkdir(artifacts, { recursive: true });
@@ -108,7 +109,7 @@ await withFixtureDirectory("sharpurs-adt-unary-", { artifacts, transcript }, asy
     const sourceFiles = ["src/Sharpurs/AdtKernel.purs", "src/Sharpurs/AdtLayout.purs", "src/Sharpurs/CodeGen.purs",
       ...["Analysis", "Lower", "Emit"].map(name => `src/Sharpurs/AdtKernel/${name}.purs`),
       "tests/adt-unary.mjs", "tests/support/ast.mjs", "tests/support/fsharp.mjs",
-      "tests/fixtures/adt-unary/Runtime.fs", "tests/fixtures/adt-interop/Foreign.fs",
+      "tests/fixtures/adt-unary/Runtime.fs", "tests/fixtures/adt-interop/Foreign.fs", "tests/fixtures/support/IntDictionaries.fs",
       ...fixtures.map((name) => `tests/fixtures/${name}.purs`)];
     const hashes = {};
     for (const file of sourceFiles) hashes[file] = hash(await readFile(join(backend, file)));

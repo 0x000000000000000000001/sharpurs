@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compileFixtures, copyFixtures, packageSource, runFsharp } from "./support/fixtures.mjs";
-import { readCoreFn } from "./support/corefn.mjs";
-import { clone, annotation, annotatedType, sourceBinding, sourceLambdas, sourceApplication,
+import { readPreparedCoreFn } from "./support/corefn.mjs";
+import { clone, annotation, annotatedType, sourceBinding, sourceApplication,
   sourceTypeApp, sourceVariable, findNodes } from "./support/ast.mjs";
 import { fsharpFixture } from "./support/fsharp.mjs";
 import { helpers as preludeFs } from "../output/Sharpurs.Runtime/index.js";
@@ -34,7 +34,7 @@ try {
   const prelude = await packageSource(backend, "prelude");
   await copyFixtures(join(backend, "tests/fixtures/int-arithmetic"), directory, ["IntArithmetic.purs", "IntArithmetic.js"]);
   compileFixtures(directory, [join(directory, "IntArithmetic.purs"), join(prelude, "**/*.purs")], { transcript });
-  const core = (await readCoreFn(directory)).get("IntArithmetic");
+  const core = (await readPreparedCoreFn(directory)).get("IntArithmetic");
   assert.ok(core, "real fork-Purs fixture parsed by PBO's TAST reader");
   if (artifacts) {
     await mkdir(artifacts, { recursive: true });
@@ -48,28 +48,26 @@ try {
   const binding = name => sourceBinding(core, name).node;
   let checks = 0;
   const yes = (condition, label) => { assert.ok(condition, label); checks++; };
-  for (const name of ["addInt", "subInt", "orderedAdd", "orderedSub",
+  for (const name of ["addInt", "subInt", "visibleAdd", "visibleSub", "orderedAdd", "orderedSub",
     "capturedAdd", "capturedSub", "delayedAdd", "delayedSub", "firstFailureAdd", "secondFailureAdd",
     "firstFailureSub", "secondFailureSub"]) {
     assert.equal(selections(binding(name)).length, 1, `${name}: one native Int arithmetic site`); checks++;
   }
-  for (const name of ["visibleAdd", "visibleSub", "annotatedAdd", "annotatedSub", "partialAdd", "partialSub", "genericAdd", "genericSub",
+  for (const name of ["annotatedAdd", "annotatedSub", "partialAdd", "partialSub", "genericAdd", "genericSub",
     "numberAdd", "numberSub"]) {
     assert.equal(selections(binding(name)).length, 0, `${name}: generic semantics retained`); checks++;
   }
   for (const name of ["addInt", "subInt"]) {
     yes(parts(selections(binding(name))[0]).head instanceof C.ExprTypeApp, `${name}: coherent TAST v3 TypeApp Int`);
   }
-  // In this fork, visible @Int wraps the dictionary application and leaves the
-  // original function annotation unavailable. It must retain generic dispatch.
+  // Visible @Int now shares the canonical alias emitted for inferred Int calls.
+  // Its complete TypeApp/ForAll annotations justify the same native selection.
   for (const name of ["visibleAdd", "visibleSub"]) {
-    const fn = sourceLambdas(sourceBinding(core, name).expression, 2, name);
-    const applied = sourceTypeApp(sourceApplication(fn.body, 2, name).head);
+    const applied = parts(selections(binding(name))[0]).instantiated;
     yes(applied.node instanceof C.ExprTypeApp && applied.argument === C.Int.value,
       `${name}: visible TypeApp Int preserved by the real fork`);
-    const dictionaryCall = sourceApplication(applied.expression, 1, `${name} dictionary application`);
-    yes(annotation(dictionaryCall.head).type instanceof Nothing,
-      `${name}: unavailable canonical head annotation explains fallback`);
+    yes(annotatedType(applied.expression, C.ForAll) instanceof C.ForAll,
+      `${name}: polymorphic head annotation preserved by the real fork`);
   }
   for (const name of ["addInt", "subInt"]) {
     const original = selections(binding(name))[0];
@@ -128,11 +126,21 @@ try {
     yes(!/sharpurs_apply/.test(byName(name)), `${name}: arithmetic bypasses generic dispatch`);
     yes(/unbox<int>/.test(byName(name)), `${name}: native Int operands`);
   }
-  for (const name of ["genericAdd", "numberAdd", "partialAdd"]) {
-    yes(/Data_Semiring_add/.test(byName(name)), `${name}: addition dictionary dispatch retained`);
-  }
-  for (const name of ["genericSub", "numberSub", "partialSub"]) {
-    yes(/Data_Ring_sub/.test(byName(name)), `${name}: subtraction dictionary dispatch retained`);
+  yes(/Data_Semiring_add/.test(byName("genericAdd")), "genericAdd: addition dictionary dispatch retained");
+  yes(/Data_Ring_sub/.test(byName("genericSub")), "genericSub: subtraction dictionary dispatch retained");
+  for (const [name, operation, dictionary] of [
+    ["numberAdd", "Data_Semiring_add", "Data_Semiring_semiringNumber"],
+    ["partialAdd", "Data_Semiring_add", "Data_Semiring_semiringInt"],
+    ["numberSub", "Data_Ring_sub", "Data_Ring_ringNumber"],
+    ["partialSub", "Data_Ring_sub", "Data_Ring_ringInt"],
+  ]) {
+    const aliases = findNodes(sourceBinding(core, name).expression,
+      node => node instanceof C.ExprVar && node.value1.value0 instanceof Just && node.value1.value0.value0 === core.name);
+    assert.equal(aliases.length, 1, `${name}: one module-local dictionary alias`); checks++;
+    const aliasName = sourceVariable(aliases[0]).name;
+    yes(byName(name).includes(`IntArithmetic_${aliasName}`), `${name}: dictionary alias call retained`);
+    yes(byName(aliasName).includes(operation) && byName(aliasName).includes(dictionary),
+      `${name}: exact operation and dictionary dispatch retained`);
   }
   // Hide only each arithmetic head's annotation, retaining all call/operand
   // annotations so the rest of CodeGen (including direct wrappers) is identical.

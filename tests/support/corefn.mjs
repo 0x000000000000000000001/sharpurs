@@ -14,8 +14,12 @@ import * as C from '../../output/PureScript.Backend.Optimizer.CoreFn/index.js';
 import * as App from '../../output/PureScript.Backend.Optimizer.App/index.js';
 import * as Builder from '../../output/PureScript.Backend.Optimizer.Builder/index.js';
 import * as Foreign from '../../output/PureScript.Backend.Optimizer.Semantics.Foreign/index.js';
+import { expandModule as expandIntAliases } from '../../output/Sharpurs.IntAliases/index.js';
 
 export const runAff = action => new Promise((resolve, reject) => {
+  if (typeof action === 'function') {
+    throw new TypeError('runAff expected a fully applied Aff action, but received a function. Check the API argument count.');
+  }
   Aff.runAff(result => () => result instanceof Left ? reject(result.value0) : resolve(result.value0))(action)();
 });
 
@@ -24,6 +28,13 @@ export async function readCoreFn(directory) {
   const result = new globalThis.Map();
   for (let cursor = modules; cursor instanceof Cons; cursor = cursor.value1) result.set(cursor.value0.name, cursor.value0);
   return result;
+}
+
+// Match Main's onPrepareModule before exercising source-code recognizers.
+// Keep readCoreFn raw for tests of the preparation pass itself.
+export async function readPreparedCoreFn(directory) {
+  const modules = await readCoreFn(directory);
+  return new globalThis.Map([...modules].map(([name, core]) => [name, expandIntAliases(core)]));
 }
 
 // Builder writes .purmeta relative to cwd. Suites run as separate processes;
@@ -41,7 +52,7 @@ export async function optimizeCoreFn(directory, names) {
         return !name.includes('Effect') && !name.includes('Control.Monad.ST');
       })(Foreign.coreForeignSemantics),
       traceIdents: Set.empty,
-      onPrepareModule: _ => module => pure(module),
+      onPrepareModule: _ => module => pure(expandIntAliases(module)),
       onSkipModule: _ => _ => pure(Nothing.value),
       onCodegenModule: _ => core => backend => _ => {
         if (names.includes(backend.name)) {

@@ -1,3 +1,4 @@
+-- | Host services and native acceleration hooks used by the embedded Mu frontend.
 module Sharpurs.Frontend.MuHost
   ( muHost
   , perfOps

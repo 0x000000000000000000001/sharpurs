@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileFixtures, copyFixtures, packageSource, runFsharp } from "./support/fixtures.mjs";
-import { readCoreFn } from "./support/corefn.mjs";
+import { readPreparedCoreFn } from "./support/corefn.mjs";
 import { clone, annotation, sourceBinding, sourceBindings, sourceLambdas, sourceLambda,
   sourceApplication, sourceVariable, findNodes, expectNode } from "./support/ast.mjs";
 import { fsharpFixture } from "./support/fsharp.mjs";
@@ -34,7 +34,7 @@ try {
   const prelude = await packageSource(backend, "prelude");
   await copyFixtures(join(backend, "tests/fixtures/direct-call"), directory, ["DirectCall.purs", "DirectCall.js", "DirectRemote.purs"]);
   compileFixtures(directory, [join(directory, "*.purs"), join(prelude, "**/*.purs")], { transcript });
-  const core = (await readCoreFn(directory)).get("DirectCall");
+  const core = (await readPreparedCoreFn(directory)).get("DirectCall");
   assert.ok(core, "real compiler TAST parsed by PBO");
   const binding = name => expectNode(sourceBinding(core, name).group, C.NonRec, `fixture ${name}`);
   let checks = 0;
@@ -133,8 +133,9 @@ try {
   const fallback = generate(fallbackCore);
   yes(!/let DirectFallback_\w+_direct \(/.test(fallback), "fallback oracle has no direct entry points");
   const support = await fsharpFixture("direct-call/Support.fs");
+  const dictionaries = await fsharpFixture("support/IntDictionaries.fs");
   const runtime = await fsharpFixture("direct-call/Runtime.fs");
-  const source = [preludeFs, support, generated, fallback, runtime].join("\n\n");
+  const source = [preludeFs, dictionaries, support, generated, fallback, runtime].join("\n\n");
   await writeFile(join(directory, "direct-call.fsx"), source);
   if (artifacts) {
     const destination = artifacts;

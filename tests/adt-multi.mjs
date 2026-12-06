@@ -185,9 +185,10 @@ try {
     "unsupported native dependency keeps dependent function generic without dropping independent functions");
 
   const support = await fsharpFixture("adt-multi/Support.fs");
+  const dictionaries = await fsharpFixture("support/IntDictionaries.fs");
   const scoped = (name, body) => `module ${name} =\n${body.split("\n").map(line => `    ${line}`).join("\n")}\n`;
   const runtime = await fsharpFixture("adt-multi/Runtime.fs");
-  const script = [preludeFs, support, external, scoped("Native", generated + "\n\n" + consumer),
+  const script = [preludeFs, support, dictionaries, external, scoped("Native", generated + "\n\n" + consumer),
     scoped("Oracle", oracle + "\n\n" + consumer), scoped("InjectedNative", injectedNative), scoped("InjectedOracle", injectedOracle), runtime].join("\n\n");
   await writeFile(join(directory, "adt-multi.fsx"), script);
   if (artifacts) {

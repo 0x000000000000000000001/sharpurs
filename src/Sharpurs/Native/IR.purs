@@ -7,10 +7,8 @@ module Sharpurs.Native.IR
   , NativePrimitive(..)
   ) where
 
-import Prelude
-
 import Data.Map (Map)
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe)
 import Sharpurs.Native.Pattern (NativePattern)
 import Sharpurs.Native.Types (NativeType)
 

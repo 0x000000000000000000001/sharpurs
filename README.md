@@ -27,11 +27,15 @@ It emits a standard **`net8.0`** F# project (`Program.fsproj`, plus an accompany
 
 ## Quick start
 
-Build `sharpurs` from source (requires [`gopurs`](https://github.com/0x000000000000000000001/gopurs) and Go for the native binary, or Node.js for the JS host):
+Prepare the [source checkouts and tools](docs/development.md#checkout-layout),
+then build `sharpurs`. The native host requires a current
+[`gopurs`](https://github.com/0x000000000000000000001/gopurs), its library
+checkouts and Go; Node.js provides an alternative host.
 
 ```bash
 git clone https://github.com/0x000000000000000000001/sharpurs.git && cd sharpurs
-bash tools/build-native.sh   # Builds bin/sharpurs-native (add bin/ to your PATH)
+npm ci                      # Builds the JS host and downloads Spago dependencies
+npm run build:native        # Builds bin/sharpurs-native; add bin/ to your PATH
 ```
 
 In an existing [Spago](https://github.com/purescript/spago) project (using `sharpurs-*` ports in `spago.lock` or local `path:` overrides):
@@ -43,6 +47,8 @@ dotnet run --project output/Main/Program.fsproj -c Release
 
 Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-lsp)).
 
+<a id="compiler-options"></a>
+<a id="net-dependencies"></a>
 <details>
 <summary>Other build options, NuGet packages, or Node.js host</summary>
 
@@ -99,7 +105,8 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, .NET 8 Release, Node 24 
 | Write F# or C# FFI adapters | [FFI adapters](docs/compiler.md#inside-the-ffi-adapters) |
 | Look up CLI flags (`--main`, `--output`, `--ffi`, …) | Run `sharpurs --help` · [CLI contract](docs/compiler.md#command-line-boundary) |
 | Understand generated outputs & filesystem rules | [Project outputs](docs/compiler.md#project-outputs-and-filesystem-errors) |
-| Understand the compiler internals & test suite | [Compiler guide](docs/compiler.md) · [Testing & replay](docs/testing.md) |
+| Build the compiler and choose its frontend | [Development setup](docs/development.md) |
+| Understand the compiler internals & test suite | [Compiler guide](docs/compiler.md) · [Testing](docs/testing.md) · [All docs](docs/index.md) |
 
 ## Editor and LSP
 
@@ -118,12 +125,16 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, .NET 8 Release, Node 24 
 ## Development
 
 ```bash
-bash tools/build-native.sh   # Rebuild the native binary (mu + PBO + sharpurs via gopurs)
-npm ci                       # Or build the JS host (bin/sharpurs.js)
-npm test                     # Run compiler test suites (also: ./bin/test, ./bin/modtest)
+npm run build:native   # Rebuild the native host (mu + PBO + sharpurs via gopurs)
+npm run build          # Rebuild the Node.js host (bin/sharpurs.js)
+npm test               # Build, assertions and compiler suites
+./bin/test             # Language fixtures
+./bin/modtest          # Sibling native-library suites
 ```
 
-See [compiler guide](docs/compiler.md) and [testing & replay](docs/testing.md).
+See [development setup](docs/development.md), [compiler guide](docs/compiler.md)
+and [testing](docs/testing.md). Full qualification and historical evidence live
+in [integration replay](docs/integration.md).
 
 ## Credits and license
 

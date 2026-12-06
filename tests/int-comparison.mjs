@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { clone, annotation, annotatedType, sourceBinding, sourceApplication,
+import { clone, annotation, annotatedType, sourceBinding, sourceLambdas, sourceApplication,
   sourceTypeApp, sourceVariable, findNodes } from "./support/ast.mjs";
 import { fsharpFixture } from "./support/fsharp.mjs";
 import { compileFixtures, packageSource, runFsharp, withFixtureDirectory } from "./support/fixtures.mjs";
-import { readCoreFn } from "./support/corefn.mjs";
+import { readPreparedCoreFn } from "./support/corefn.mjs";
 import { helpers as preludeFs } from "../output/Sharpurs.Runtime/index.js";
 import * as C from "../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { Just, Nothing } from "../output/Data.Maybe/index.js";
@@ -26,7 +26,7 @@ await withFixtureDirectory("sharpurs-int-comparison-", { artifacts, transcript }
   await writeFile(join(directory, "IntCompare.js"), "export const track = _ => value => value;\n");
   await writeFile(join(directory, "package.json"), '{"type":"module"}\n');
   compileFixtures(directory, [join(directory, "IntCompare.purs"), join(prelude, "**/*.purs")], { transcript });
-  const core = (await readCoreFn(directory)).get("IntCompare");
+  const core = (await readPreparedCoreFn(directory)).get("IntCompare");
   assert.ok(core, "fixture parsed by PBO's TAST reader");
   const binding = name => sourceBinding(core, name).node;
   let checks = 0;
@@ -82,7 +82,13 @@ await withFixtureDirectory("sharpurs-int-comparison-", { artifacts, transcript }
     assert.doesNotMatch(byName(name), /sharpurs_apply/); checks++;
   }
   assert.match(byName("genericLess"), /Data_Ord_lessThan/); checks++;
-  assert.match(byName("custom"), /IntCompare_ordReverse/); checks++;
+  const customCall = sourceApplication(sourceLambdas(sourceBinding(core, "custom").expression, 2).body, 2);
+  const customAlias = sourceVariable(customCall.head);
+  assert.deepEqual(customAlias.owner, new Just(core.name)); checks++;
+  const customDictionary = sourceVariable(sourceApplication(sourceBinding(core, customAlias.name).expression, 1).args[0]);
+  assert.deepEqual([customDictionary.owner, customDictionary.name], [new Just(core.name), "ordReverse"]); checks++;
+  assert.ok(byName("custom").includes(`IntCompare_${customAlias.name}`)); checks++;
+  assert.match(byName(customAlias.name), /sharpurs_apply.*Data_Ord_lessThan.*IntCompare_ordReverse/); checks++;
   const js = await import(pathToFileURL(join(directory, "output/IntCompare/index.js")));
   const values = [-2147483648, -2147483647, -1, 0, 1, 2147483646, 2147483647];
   const cases = values.flatMap(x => values.map(y => [x, y, js.less(x)(y), js.greater(x)(y), js.custom(x)(y)]));

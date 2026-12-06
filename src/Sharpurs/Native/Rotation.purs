@@ -109,7 +109,7 @@ constructorArguments constructor = case _ of
   _ -> Nothing
 
 plan :: Candidate -> Maybe MutableExpr
-plan candidate =
-  Destination.lowerReuse candidate.constructor
-    (NativeVar candidate.target (NativeTypes.NativeBoxed))
-    candidate.arguments
+plan reuseCandidate =
+  Destination.lowerReuse reuseCandidate.constructor
+    (NativeVar reuseCandidate.target (NativeTypes.NativeBoxed))
+    reuseCandidate.arguments

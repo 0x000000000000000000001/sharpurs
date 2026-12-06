@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { command, compileFixtures, withCwd, withFixtureDirectory } from './support/fixtures.mjs';
-import { optimizeCoreFn } from './support/corefn.mjs';
+import { optimizeCoreFn, runAff } from './support/corefn.mjs';
+import * as Project from '../output/Sharpurs.Project/index.js';
 
 async function scratch(t) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'sharpurs-fixture-process-')));
@@ -13,6 +14,10 @@ async function scratch(t) {
   t.after(async () => { process.chdir(previous); await rm(directory, { recursive: true, force: true }); });
   return directory;
 }
+
+test('an unsaturated Aff API call rejects instead of entering the Aff interpreter', async () => {
+  await assert.rejects(runAff(Project.prepare), /fully applied Aff action.*API argument count/);
+});
 
 test('checked commands preserve spaced arguments, cwd and both output streams', async t => {
   const directory = await scratch(t), transcript = [];
@@ -85,6 +90,22 @@ test('real compile failure retains sources and complete diagnostics before clean
   assert.match(log, /Error|error/);
   assert.equal(await readFile(join(artifacts, 'workspace/Broken.purs'), 'utf8'), 'module Broken where\nvalue =\n');
   await assert.rejects(access(workspace), { code: 'ENOENT' });
+});
+
+test('a successful compiler emitting untyped CoreFn stops before fixture generation', async t => {
+  const directory = await scratch(t), compiler = join(directory, 'untyped-purs.mjs');
+  const previous = process.env.PURS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.PURS;
+    else process.env.PURS = previous;
+  });
+  await writeFile(compiler, `#!/usr/bin/env node
+import { mkdirSync, writeFileSync } from 'node:fs';
+mkdirSync('output/Main', { recursive: true });
+writeFileSync('output/Main/corefn.json', JSON.stringify({ builtWith: '0.15.16', decls: [] }));
+`, { mode: 0o755 });
+  process.env.PURS = compiler;
+  assert.throws(() => compileFixtures(directory, ['Main.purs']), /Expected typed CoreFn.*dataDecls.*classDecls/);
 });
 
 test('real Builder callbacks and missing callbacks restore cwd and keep fixture-local metadata', async t => {

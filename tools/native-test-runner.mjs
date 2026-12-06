@@ -1,11 +1,12 @@
 // Each invocation owns a fresh copy of the sibling layout. Never switch a
 // checkout's profile or clear its (or another checkout's) generated files.
-import { copyFile, cp, mkdir, mkdtemp, readdir, realpath, rm, stat } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSteps } from '../scripts/build.mjs';
 import { runProcess, toolEnvironment, writeJson } from '../scripts/support/process.mjs';
+import { checkTypedCoreFn } from '../scripts/support/tast.mjs';
 
 const compiler = fileURLToPath(new URL('../', import.meta.url));
 const excluded = new Set(['.git', 'node_modules', '.spago', '.cache', '.purmeta',
@@ -37,9 +38,34 @@ async function copyInputs(source, target, skipProfile = false) {
   } });
 }
 
+async function copyCompilerDependencies(backend, workspace, copied) {
+  const lock = JSON.parse(await readFile(join(compiler, 'spago.lock'), 'utf8'));
+  for (const [name, dependency] of Object.entries(lock.packages)) {
+    if (dependency.type !== 'local') continue;
+    const target = resolve(backend, dependency.path);
+    const withinWorkspace = relative(workspace, target);
+    if (isAbsolute(withinWorkspace) || withinWorkspace === '..' || withinWorkspace.startsWith('..' + sep)) {
+      throw new Error(`Local compiler dependency ${name} escapes the private workspace: ${dependency.path}`);
+    }
+    // Sibling inputs are already copied, including the selected test profile.
+    // Copying them again would overwrite that profile with the original one.
+    if (copied.has(target)) continue;
+    const source = resolve(compiler, dependency.path);
+    // Spago consumes package sources and configuration, not built compiler
+    // executables, repository tests or dependency caches.
+    await copyInputs(join(source, 'src'), join(target, 'src'));
+    await copyFile(join(source, 'spago.yaml'), join(target, 'spago.yaml'));
+    for (const file of ['spago.lock', 'package.json']) {
+      if (await isFile(join(source, file))) await copyFile(join(source, file), join(target, file));
+    }
+    copied.add(target);
+  }
+}
+
 async function prepare(source, workspace, clean) {
   const parent = dirname(source), layout = join(workspace, 'layout');
   const target = join(layout, basename(source)), backend = join(layout, 'sharpurs');
+  const copied = new Set();
   let profile;
   for (const name of ['spago.sharp.yaml', 'spago.fs.yaml', 'spago.yaml']) {
     if (await isFile(join(source, name))) { profile = name; break; }
@@ -50,19 +76,20 @@ async function prepare(source, workspace, clean) {
   // inputs. Materialize links so generated writes cannot follow them home.
   for (const entry of (await readdir(parent, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.name.startsWith('sharpurs-') || !(await stat(join(parent, entry.name))).isDirectory()) continue;
-    await copyInputs(join(parent, entry.name), join(layout, entry.name), entry.name === basename(source));
+    const destination = join(layout, entry.name);
+    await copyInputs(join(parent, entry.name), destination, entry.name === basename(source));
+    copied.add(destination);
   }
   await copyFile(join(source, profile), join(target, 'spago.yaml'));
   await mkdir(join(backend, 'bin'), { recursive: true });
   await copyFile(join(compiler, 'bin/sharpurs'), join(backend, 'bin/sharpurs'));
   if (clean) {
-    // The compiler's checked-in layout has one non-sibling local dependency.
-    // Rebuild privately too; tool executables are read from the installed checkout.
+    // Rebuild privately with the dependencies resolved in the compiler lockfile.
+    // Tool executables are still read from the installed checkout.
     for (const name of ['src', 'test', 'spago.yaml', 'spago.lock', 'package.json']) {
       await copyInputs(join(compiler, name), join(backend, name));
     }
-    await copyInputs(resolve(compiler, '../../purescript-backend-optimizer-sharpurs'),
-      join(workspace, 'purescript-backend-optimizer-sharpurs'));
+    await copyCompilerDependencies(backend, workspace, copied);
   } else {
     await copyFile(join(compiler, 'bin/sharpurs.js'), join(backend, 'bin/sharpurs.js'));
   }
@@ -102,7 +129,8 @@ try {
     for (const step of buildSteps(env)) await run('compiler-' + step.name, step.program, step.args, backend);
   }
   await run('Building project with spago', env.SPAGO || 'spago', ['build'], target);
-  await run('Generating code with sharpurs', '../sharpurs/bin/sharpurs', ['--main', 'Test.Main'], target);
+  checkTypedCoreFn(join(target, 'output/Test.Main/corefn.json'));
+  await run('Generating code with sharpurs', '../sharpurs/bin/sharpurs', ['--from-corefn', '--main', 'Test.Main'], target);
   let project;
   for (const extension of ['fsproj', 'csproj']) {
     const path = `output/Main/Program.${extension}`;

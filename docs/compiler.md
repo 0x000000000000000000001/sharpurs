@@ -7,12 +7,24 @@ Start in [`src/Main.purs`](../src/Main.purs). Its measured phases follow the act
 `Main` first parses the user arguments with `Sharpurs.CLI`. Help and usage errors
 finish before these phases; only `Compile Config` enters the measured pipeline.
 
-1. **Load TAST + sort:** the optimizer reader loads `output/*/corefn.json` and sorts modules by dependency.
+1. **Load typed modules:** `Sharpurs.Frontend.Compile` compiles sources through
+   embedded mu, or the optimizer reader loads existing TAST from
+   `output/*/corefn.json`. Both paths return modules sorted by dependency;
+   [input selection](development.md#application-inputs) determines the path.
 2. **Prepare:** write the runtime prelude, load optimization directives, collect constructor arities, and initialize the native-constructor set and invocation-local output inventory.
-3. **Optimize + emit:** the optimizer's sequential builder calls `emitModule` for each module. It validates native ADT/thunk selections and registers constructor wrappers. `CodeGen.Selection` collects the remaining candidates and plans binding/expression routes; `CodeGen` translates the selected plans. The callback then loads foreign sources, writes the module and records its returned `ModuleFiles`.
+3. **Optimize + emit:** the builder first applies `IntAliases.expandModule` to
+   canonical Int aliases at validated, saturated calls. Alias declarations remain
+   available for partial calls and exports; rewritten source usage facts are
+   invalidated. The optimizer's sequential builder calls `emitModule` for each
+   module. `generateModule` first tries whole-module native compilation,
+   then the mixed mutable route; `generateFallback` validates ADT/thunk
+   selections and delegates the remaining binding/expression routes to
+   `CodeGen.Selection` and `CodeGen`. Each accepted route registers its native
+   constructors. The shared `emitModule` loads foreign sources once, writes the
+   selected module and returns its `ModuleFiles` inventory.
 4. **Finalize:** write the entrypoint and .NET projects from that inventory, preserving dependency order in F# compile items and sorting the current C# filenames. The entrypoint waits for pending async work and returns `System.Environment.ExitCode`, so an application or test harness can publish a nonzero process status.
 
-The input is the enriched typed CoreFn produced by the compiler fork. `Module Ann` is the source representation; `BackendModule` is the optimizer's representation. Code generation needs both: the source retains declarations and layout information, while optimized bindings can offer supported native implementations.
+The input is enriched typed CoreFn produced by embedded mu or the compiler fork. `Module Ann` is the source representation; `BackendModule` is the optimizer's representation. Code generation needs both: the source retains declarations and layout information, while optimized bindings can offer supported native implementations.
 
 ## Where changes belong
 
@@ -20,11 +32,15 @@ The input is the enriched typed CoreFn produced by the compiler fork. `Module An
 | --- | --- |
 | Typed CLI configuration, argument validation, usage text | [`Sharpurs/CLI.purs`](../src/Sharpurs/CLI.purs) |
 | CLI process dispatch, phase order, optimizer callbacks, cross-module constructor state | [`Main.purs`](../src/Main.purs) |
+| Source discovery, mu compilation and conversion to PBO's typed modules | [`Sharpurs/Frontend/Compile.purs`](../src/Sharpurs/Frontend/Compile.purs), [`SpagoSources.purs`](../src/Sharpurs/Frontend/SpagoSources.purs), [`MuBridge.purs`](../src/Sharpurs/Frontend/MuBridge.purs) |
+| Shared mu host capabilities with JavaScript and Go implementations | [`Sharpurs/Frontend/MuHost.purs`](../src/Sharpurs/Frontend/MuHost.purs) |
 | Foreign source lookup, F#/C# precedence, missing-implementation stubs | [`Sharpurs/Ffi.purs`](../src/Sharpurs/Ffi.purs) |
 | Native declaration recognition, call shapes and boxed-wrapper templates | [`Sharpurs/FfiSupport.js`](../src/Sharpurs/FfiSupport.js), [`FfiSupport.purs`](../src/Sharpurs/FfiSupport.purs) |
 | Generated file inventory, MSBuild items and project templates | [`Sharpurs/Project.purs`](../src/Sharpurs/Project.purs) |
 | Directory creation, optional reads, write-if-changed and path-bearing errors | [`Sharpurs/Project/FileSystem.purs`](../src/Sharpurs/Project/FileSystem.purs), [`FileSystem.js`](../src/Sharpurs/Project/FileSystem.js) |
 | F# runtime helpers, event-loop bookkeeping, process entrypoint | [`Sharpurs/Runtime.purs`](../src/Sharpurs/Runtime.purs) |
+| Whole-module typed native selection and mixed ownership-transfer boundaries | [`Sharpurs/Native/Module.purs`](../src/Sharpurs/Native/Module.purs), [`MutableModule.purs`](../src/Sharpurs/Native/MutableModule.purs) |
+| Native IR, layout proofs and ownership summaries | [`Sharpurs/Native/IR.purs`](../src/Sharpurs/Native/IR.purs), [`Layout.purs`](../src/Sharpurs/Native/Layout.purs), [`Ownership.purs`](../src/Sharpurs/Native/Ownership.purs) |
 | General expression/binding translation and emission of selected plans | [`Sharpurs/CodeGen.purs`](../src/Sharpurs/CodeGen.purs) |
 | Candidate registration, direct-helper collisions and implementation priority | [`Sharpurs/CodeGen/Selection.purs`](../src/Sharpurs/CodeGen/Selection.purs) |
 | Translation contexts, recursive worker registration and lookup | [`Sharpurs/CodeGen/Context.purs`](../src/Sharpurs/CodeGen/Context.purs) |
@@ -93,8 +109,8 @@ suite; a shared selector or renderer does not decide native eligibility.
 
 ## Command-line boundary
 
-`CLI.parse` is pure and accepts **user arguments only**, after `Main` drops Node's
-executable/script entries. Its result is `Either String Command`: a usage
+`CLI.parse` is pure and accepts **user arguments only**, supplied by the
+JavaScript or Go implementation of `Main.cliArgs`. Its result is `Either String Command`: a usage
 diagnostic, `ShowHelp`, or `Compile Config`. `Config` carries `mainModule :: String`
 (default `Main`), `outputDirectory :: String` (default `output`), `ffiDirectory :: Maybe String`,
 and the embedded `mu` frontend flags. `Main.compile` accepts this configuration
@@ -113,8 +129,8 @@ diagnostic. Help does not bypass other errors.
 
 Tokenization belongs to the caller: paths retain their spaces, Unicode and `=`
 characters. Spago's `backend.args` is an array; repeated `--backend-args` override
-it one token at a time. The [README](../README.md#compiler-options) shows both
-forms and the migration from a packed argument string.
+it one token at a time. The [CLI transport checks](testing.md#cli-contract-and-spago-transport)
+cover both forms and rejection of packed argument strings.
 
 `Main` prints help to stdout with exit code 0, or the diagnostic and usage hint to
 stderr with exit code 2. Both paths finish before metrics, TAST loading and project
@@ -482,7 +498,7 @@ This builds/bundles the compiler, runs its PureScript assertions and executes al
 focused suites in separate processes. The final summary links complete logs and
 `results.json`, with a nonzero exit code on any failed or incomplete check.
 
-Use the focused commands listed in the [README](../README.md#development-and-testing) for the affected representation or runtime boundary. Runtime suites compile and execute F# and require `dotnet` on `PATH` (or `DOTNET` pointing to it); `test:selection` checks the generated declarations directly in Node.js. All compiler suites use the rebuilt output, so rebuild before running them individually.
+Use the focused commands listed in the [testing guide](testing.md) for the affected representation or runtime boundary. Runtime suites compile and execute F# and require `dotnet` on `PATH` (or `DOTNET` pointing to it); `test:selection` checks the generated declarations directly in Node.js. All compiler suites use the rebuilt output, so rebuild before running them individually.
 
 `bin/test` exercises the complete CLI on vendored PureScript fixtures. Its
 `tests/runner` directory is shared and locked per invocation; the pre-existing

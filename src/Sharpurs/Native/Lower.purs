@@ -17,20 +17,18 @@ import Data.Array as Array
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Set as Set
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import PureScript.Backend.Optimizer.CoreFn (Ann(..), Binder(..), CaseAlternative(..), CaseGuard(..), Expr(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
-import PureScript.Backend.Optimizer.CoreFn as C
 import PureScript.Backend.Optimizer.Syntax as S
 import Sharpurs.Analysis.Source as Source
 import Sharpurs.FsAst (sanitizeName)
 import Sharpurs.IntArithmetic as IntArithmetic
 import Sharpurs.IntComparison as IntComparison
-import Sharpurs.Native.IR (NativeCase, NativeExpr(..), NativeParameter, NativePrimitive(..))
+import Sharpurs.Native.IR (NativeExpr(..), NativeParameter, NativePrimitive(..))
 import Sharpurs.Native.Layout as NativeLayout
 import Sharpurs.Native.Pattern as NativePattern
-import Sharpurs.Native.Types (Layout, NativeType(..))
+import Sharpurs.Native.Types (Layout, NativeType)
 import Sharpurs.Native.Types as NativeTypes
 
 type Signature =

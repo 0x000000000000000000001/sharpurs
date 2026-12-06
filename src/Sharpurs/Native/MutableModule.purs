@@ -24,9 +24,7 @@ import Sharpurs.Analysis.Source as Source
 import Sharpurs.CodeGen as CodeGen
 import Sharpurs.FsAst (FsDecl(..), FsModule(..), modulePrefix, sanitizeName)
 import Sharpurs.Native.Destination as Destination
-import Sharpurs.Native.Emit as Emit
 import Sharpurs.Native.IR (NativeCase, NativeExpr(..), NativeParameter)
-import Sharpurs.Native.Interprocedural as Interprocedural
 import Sharpurs.Native.Layout as NativeLayout
 import Sharpurs.Native.Lower as NativeLower
 import Sharpurs.Native.Pattern as Pattern
@@ -40,7 +38,6 @@ type Lowered =
   { binding :: Source.SourceBinding Ann
   , signature :: NativeLower.Signature
   , lowered :: { parameters :: Array NativeParameter, body :: NativeExpr }
-  , exported :: Boolean
   , emitWrapper :: Boolean
   , owned :: Set String
   , usage :: Usage.Summary
@@ -60,10 +57,9 @@ compile source@(Module module') = do
   layout <- NativeLayout.fromModule source
   let
     bindings = Array.filter (not <<< isConstructor layout) (Array.concatMap Source.bindings module'.decls)
-    exportedNames = exportedNamesOf module'
   signatures <- traverse (signatureFor layout) bindings
   let allSignatures = signatures <> constructorSignatures layout
-  lowered <- traverse (loweredBinding layout allSignatures exportedNames) bindings
+  lowered <- traverse (loweredBinding layout allSignatures) bindings
   definitions <- renderDefinitions layout (specializeNodes layout lowered)
   constructors <- renderConstructors layout
   pure (FsModule (sanitizeName layout.moduleName)
@@ -75,7 +71,6 @@ compileMixed source@(Module module') arities = do
   layout <- NativeLayout.fromModule source
   let
     bindings = Array.filter (not <<< isConstructor layout) (Array.concatMap Source.bindings module'.decls)
-    exportedNames = exportedNamesOf module'
     signatures = Array.mapMaybe (signatureFor layout) bindings <> constructorSignatures layout
     attempted = map (\binding ->
       { binding
@@ -87,7 +82,7 @@ compileMixed source@(Module module') arities = do
           let
             owned = Destination.ownedVariables layout value.parameters value.body
             usage = Usage.usageBinding value.parameters value.body
-          pure { binding, signature, lowered: value, exported: Set.member (case binding.name of Ident name -> name) exportedNames, emitWrapper: true, owned, usage }
+          pure { binding, signature, lowered: value, emitWrapper: true, owned, usage }
       }) bindings
     nativeItems = Array.mapMaybe _.lowered attempted
     fallbackItems = Array.filter (\item -> case item.lowered of
@@ -122,13 +117,6 @@ renderDefinitions :: Layout -> Array Lowered -> Maybe (Array String)
 renderDefinitions layout items = do
   let
     planned = map (planItem layout) items
-    functions = map (\item ->
-      { name: item.item.signature.name
-      , parameters: item.item.lowered.parameters
-      , body: item.body
-      }) planned
-    exported = Set.fromFoldable (map _.item.signature.name (Array.filter _.item.exported planned))
-    summaries = Interprocedural.analyze exported functions
     mutating = mutatingParameters layout planned
   let classes = Specialized.constructorClasses layout
   natives <- traverse (nativeDefinition classes mutating) planned
@@ -396,9 +384,6 @@ guardEmptyForeign :: forall f c r. { foreign :: Map Ident f, classDecls :: Array
 guardEmptyForeign source =
   if Map.isEmpty source.foreign && Array.null source.classDecls then Just unit else Nothing
 
-exportedNamesOf :: forall r. { exports :: Array Ident | r } -> Set String
-exportedNamesOf module' = Set.fromFoldable (map (\(Ident name) -> name) module'.exports)
-
 moduleName :: Layout -> ModuleName
 moduleName layout = ModuleName layout.moduleName
 
@@ -452,7 +437,6 @@ nodeVariant layout item = do
           , result: item.signature.result
           }
       , lowered: { parameters: [ nodeParameter ], body }
-      , exported: false
       , emitWrapper: false
       , owned: Destination.ownedVariables layout [ nodeParameter ] body
       , usage: Usage.usageBinding [ nodeParameter ] body
@@ -505,7 +489,7 @@ rewriteNodeCalls layout variants owned = go Map.empty
         function' = go available function
         arguments' = map (go available) arguments
       in case function' of
-          NativeVar callee (NativeTypes.NativeFunction args result) ->
+          NativeVar callee (NativeTypes.NativeFunction _ result) ->
             case Map.lookup callee variants of
               Just variant -> case rewriteCall available variant arguments' result of
                 Just rewritten -> rewritten
@@ -552,16 +536,12 @@ rewriteNodeCalls layout variants owned = go Map.empty
           | otherwise -> Nothing
       _ -> Nothing
 
-  fieldType node index = case Array.index node.constructor.fields index of
-    Just ty -> ty
-    Nothing -> NativeBoxed
-
   rewriteCase available targets case' =
     let
-      extended = Array.foldl (extendAvailable targets) available (Array.zip targets case'.patterns)
+      extended = Array.foldl extendAvailable available (Array.zip targets case'.patterns)
     in case' { body = go extended case'.body }
 
-  extendAvailable targets available (Tuple target pattern) = case target, pattern of
+  extendAvailable available (Tuple target pattern) = case target, pattern of
     NativeVar name ty, Pattern.PatternConstructor constructorName fields -> case findConstructor layout constructorName of
       Just constructor ->
         Map.insert name
@@ -642,8 +622,8 @@ constructorSignatures layout = Array.concatMap
     ctors)
   (Map.toUnfoldable layout.types)
 
-loweredBinding :: Layout -> Array (Tuple (Qualified Ident) NativeLower.Signature) -> Set String -> Source.SourceBinding Ann -> Maybe Lowered
-loweredBinding layout signatures exportedNames binding = do
+loweredBinding :: Layout -> Array (Tuple (Qualified Ident) NativeLower.Signature) -> Source.SourceBinding Ann -> Maybe Lowered
+loweredBinding layout signatures binding = do
   signature <- Array.findMap
     (\(Tuple key value) -> if key == Qualified (Just (moduleName layout)) binding.name then Just value else Nothing)
     signatures
@@ -651,7 +631,7 @@ loweredBinding layout signatures exportedNames binding = do
   let
     owned = Destination.ownedVariables layout lowered.parameters lowered.body
     usage = Usage.usageBinding lowered.parameters lowered.body
-  pure { binding, signature, lowered, exported: Set.member (case binding.name of Ident name -> name) exportedNames, emitWrapper: true, owned, usage }
+  pure { binding, signature, lowered, emitWrapper: true, owned, usage }
 
 
 

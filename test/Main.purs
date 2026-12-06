@@ -632,22 +632,22 @@ testNativeImperative = do
     parameter = { name: "tree", type: NativeTypes.NativeAdt "NativeFixture_Tree" [] }
   assert "imperative lowering produces a valid constructor program"
     (case NativeImperative.lowerExpr constructed of
-      Just program -> case NativeImperative.validate program of
+      Just loweredProgram -> case NativeImperative.validate loweredProgram of
         Just _ -> true
         Nothing -> false
       Nothing -> false)
   assert "imperative lowering generates match blocks"
     (case NativeImperative.lowerExpr matchExpr of
-      Just program -> length program.blocks > 1
+      Just loweredProgram -> length loweredProgram.blocks > 1
       Nothing -> false)
   assert "imperative lowering keeps a field store"
     (case NativeImperative.lowerExpr stored of
-      Just program -> length program.blocks == 1
+      Just loweredProgram -> length loweredProgram.blocks == 1
       Nothing -> false)
   assert "imperative lowering seeds function arguments"
     (case NativeImperative.lowerBinding [ parameter ]
         (NativeIR.NativeVar "tree" parameter.type) of
-      Just program -> length program.blocks == 1
+      Just loweredProgram -> length loweredProgram.blocks == 1
       Nothing -> false)
   log "Native.Imperative: 6 assertions passed"
 

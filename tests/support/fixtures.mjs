@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { checkTypedOutput } from '../../scripts/support/tast.mjs';
 export { packageSource } from './packages.mjs';
 
 export function command(program, args, cwd, { transcript, timeout = 60_000 } = {}) {
@@ -20,8 +21,10 @@ export async function copyFixtures(source, directory, files, { javascript = true
 }
 
 export function compileFixtures(directory, sources, options) {
-  return command(process.env.PURS || 'purs', ['compile', ...sources,
+  const result = command(process.env.PURS || 'purs', ['compile', ...sources,
     '--output', join(directory, 'output'), '--codegen', 'corefn,js'], directory, options);
+  checkTypedOutput(join(directory, 'output'));
+  return result;
 }
 
 export function runFsharp(directory, script, { optimize = false, ...options } = {}) {

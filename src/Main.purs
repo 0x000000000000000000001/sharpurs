@@ -30,6 +30,7 @@ import Sharpurs.CodeGen (translateOptimizedModuleWithThunks)
 import Sharpurs.Ffi as Ffi
 import Sharpurs.Frontend.Compile (runMuFrontend)
 import Sharpurs.Frontend.MuHost as MuHost
+import Sharpurs.FsAst (FsModule)
 import Sharpurs.IntAliases as IntAliases
 import Sharpurs.Metrics as Metrics
 import Sharpurs.Native.Module as NativeModule
@@ -151,29 +152,30 @@ type EmitContext =
 
 emitModule :: EmitContext -> Module Ann -> BackendModule -> Aff Project.ModuleFiles
 emitModule context source optimized = do
-  let name = unwrap optimized.name
+  generated <- liftEffect (generateModule context source optimized)
+  ffi <- Ffi.loadModule context.ffiDirectory source
+  Project.writeModule context.outputDirectory (unwrap optimized.name) ffi (printModule generated)
+
+generateModule :: EmitContext -> Module Ann -> BackendModule -> Effect FsModule
+generateModule context source optimized =
   case NativeModule.compile source of
     Just nativeModule -> do
-      _ <- liftEffect (Ref.modify (Set.union (Set.fromFoldable (NativeModule.constructorNames source))) context.nativeConstructors)
-      ffi <- Ffi.loadModule context.ffiDirectory source
-      Project.writeModule context.outputDirectory name ffi (printModule nativeModule)
+      Ref.modify_ (Set.union (Set.fromFoldable (NativeModule.constructorNames source))) context.nativeConstructors
+      pure nativeModule
     Nothing -> case NativeMutableModule.compileMixedFor context.safeMixedModules source context.constructorArities of
       Just mixedModule -> do
-        _ <- liftEffect (Ref.modify (Set.union (Set.fromFoldable (NativeMutableModule.constructorNames source))) context.nativeConstructors)
-        ffi <- Ffi.loadModule context.ffiDirectory source
-        Project.writeModule context.outputDirectory name ffi (printModule mixedModule)
-      Nothing -> emitFallback context name source optimized (AdtKernel.prepareModule source optimized)
+        Ref.modify_ (Set.union (Set.fromFoldable (NativeMutableModule.constructorNames source))) context.nativeConstructors
+        pure mixedModule
+      Nothing -> generateFallback context source optimized (AdtKernel.prepareModule source optimized)
 
-emitFallback :: EmitContext -> String -> Module Ann -> BackendModule -> Maybe AdtKernel.AdtModule -> Aff Project.ModuleFiles
-emitFallback context name source optimized native = do
+generateFallback :: EmitContext -> Module Ann -> BackendModule -> Maybe AdtKernel.AdtModule -> Effect FsModule
+generateFallback context source optimized native = do
   let
     thunks = ThunkKernel.prepareModule source optimized
   -- The builder visits dependencies first. Register a producer only after its
   -- layout and constructor wrappers pass validation, before its mixed bindings.
-  wrappers <- liftEffect (Ref.modify (Set.union (nativeConstructorNames native)) context.nativeConstructors)
-  let generated = translateOptimizedModuleWithThunks wrappers native thunks context.constructorArities optimized source
-  ffi <- Ffi.loadModule context.ffiDirectory source
-  Project.writeModule context.outputDirectory name ffi (printModule generated)
+  wrappers <- Ref.modify (Set.union (nativeConstructorNames native)) context.nativeConstructors
+  pure (translateOptimizedModuleWithThunks wrappers native thunks context.constructorArities optimized source)
 
 collectConstructorArities :: Array (Module Ann) -> Map String Int
 collectConstructorArities = Array.foldl collect Map.empty

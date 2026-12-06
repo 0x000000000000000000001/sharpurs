@@ -31,7 +31,7 @@ renderTypeDeclarations layout =
   let
     declarations = Array.mapWithIndex renderTypeDeclaration (Map.toUnfoldable layout.types)
     constructors = Array.concatMap (\(Tuple typeName ctors) ->
-      Array.mapWithIndex (renderConstructorParts typeName ctors) ctors) (Map.toUnfoldable layout.types)
+      Array.mapWithIndex (renderConstructorParts typeName) ctors) (Map.toUnfoldable layout.types)
   in String.joinWith "\n" declarations <> "\n\n" <> String.joinWith "\n" constructors
   where
   renderTypeDeclaration index (Tuple typeName constructors) =
@@ -51,7 +51,7 @@ renderTypeDeclarations layout =
       Just fieldType -> fieldType
       Nothing -> NativeBoxed
 
-  renderConstructorParts typeName constructors index constructor =
+  renderConstructorParts typeName index constructor =
     let
       tag = index
       fields = constructor.fields

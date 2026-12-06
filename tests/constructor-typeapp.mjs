@@ -202,9 +202,10 @@ await withFixtureDirectory('sharpurs-constructor-typeapp-', { artifacts, transcr
     yes(list.value0===value && list.value1.value0===next,'JS List wrapping and field order');
   }
   const support = await fsharpFixture('constructor-typeapp/Support.fs');
+  const intDictionaries = await fsharpFixture('support/IntDictionaries.fs');
   const scoped=(name,body)=>`module ${name} =\n${body.split('\n').map(line=>`    ${line}`).join('\n')}\n`;
   const runtime = await fsharpFixture('constructor-typeapp/Runtime.fs');
-  const script=['open System',preludeFs,support,producerFs,importedFs,scoped('Native',generated),scoped('Oracle',oracle),runtime].join('\n\n');
+  const script=['open System',preludeFs,intDictionaries,support,producerFs,importedFs,scoped('Native',generated),scoped('Oracle',oracle),runtime].join('\n\n');
   await writeFile(join(directory,'constructor-typeapp.fsx'),script);
   if(artifacts) {
     await mkdir(artifacts,{recursive:true});

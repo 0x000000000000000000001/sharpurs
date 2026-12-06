@@ -15,15 +15,13 @@ import Prelude
 
 import Data.Array as Array
 import Data.Map (Map)
-import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..))
 import Sharpurs.Native.IR (NativeCase, NativeExpr(..))
 import Sharpurs.Native.Pattern (NativePattern(..), variables)
-import Sharpurs.Native.Types (NativeType(..))
+import Sharpurs.Native.Types (NativeType)
 import Sharpurs.Native.Usage as Usage
 
 -- | One match that can become a mutation if the scrutinees stay unique.
@@ -191,8 +189,8 @@ type Target =
   }
 
 rewriteSelfCalls :: String -> Set String -> Usage.Summary -> Array NativeExpr -> Array NativePattern -> Array Target -> NativeExpr -> NativeExpr
-rewriteSelfCalls self mutableNames usage targets patterns branchTargets body =
-  case Array.uncons branchTargets of
+rewriteSelfCalls self mutableNames usage targets patterns availableTargets body =
+  case Array.uncons availableTargets of
     Nothing -> body
     Just { head: target } ->
       let

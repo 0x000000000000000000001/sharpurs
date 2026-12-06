@@ -17,17 +17,17 @@ func utf16CodeUnits(s string) ([]uint16, bool) {
 	var units []uint16
 	hasLoneSurrogate := false
 	for i := 0; i < len(s); {
-		r, size := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && size == 1 {
-			// Check for WTF-8 / raw surrogate bytes if any; otherwise preserve replacement
-			units = append(units, uint16(r))
-			i++
+		// WTF-8 preserves isolated UTF-16 code units, which Go's UTF-8
+		// decoder rejects. Recognize only complete surrogate triplets.
+		if i+2 < len(s) && s[i] == 0xED && s[i+1] >= 0xA0 && s[i+1] <= 0xBF && s[i+2] >= 0x80 && s[i+2] <= 0xBF {
+			unit := uint16(s[i]&0x0F)<<12 | uint16(s[i+1]&0x3F)<<6 | uint16(s[i+2]&0x3F)
+			units = append(units, unit)
+			hasLoneSurrogate = true
+			i += 3
 			continue
 		}
-		if r >= 0xD800 && r <= 0xDFFF {
-			hasLoneSurrogate = true
-			units = append(units, uint16(r))
-		} else if r > 0xFFFF {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r > 0xFFFF {
 			r1, r2 := utf16.EncodeRune(r)
 			units = append(units, uint16(r1), uint16(r2))
 		} else {

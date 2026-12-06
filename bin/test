@@ -288,12 +288,13 @@ run_fixture() {
     echo "$out"
     return 1
   fi
+  runner_io "Check typed CoreFn for Main" node "$ROOT_DIR/scripts/support/tast.mjs" output/Main/corefn.json || return 1
   if [ ! -f "$ROOT_DIR/bin/sharpurs.js" ]; then
     runner_error "bin/sharpurs.js is missing; build sharpurs first"
     return 1
   fi
   runner_io "Remove previous Main project" rm -f output/Main/Program.fsproj || return 1
-  if ! backend_out=$("$ROOT_DIR/bin/sharpurs" --main Main 2>&1); then
+  if ! backend_out=$("$ROOT_DIR/bin/sharpurs" --from-corefn --main Main 2>&1); then
     runner_error "sharpurs generation failed"
     echo "$backend_out"
     return 1
