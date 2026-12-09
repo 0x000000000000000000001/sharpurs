@@ -1,4 +1,4 @@
-# Post-H07: reliable fixture selection and recovery — 5 October 2026
+# Post-H07: reliable fixture selection and recovery (5 October 2026)
 
 **Validated.** `bin/test` validates its selection before preparing the shared
 runner. The completed H01–H07 cycle remains at **100/100 points (100%)**.

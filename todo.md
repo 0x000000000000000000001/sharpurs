@@ -1,4 +1,4 @@
-# Sharpurs — backend TAST natif, unicité et réutilisation en place
+# Sharpurs : backend TAST natif, unicité et réutilisation en place
 
 Dernière mise à jour : **23 octobre 2026**.
 
@@ -122,7 +122,7 @@ Principes :
 
 ## Découpage en chantiers
 
-### N00 — Figer et instrumenter la baseline
+### N00 : Figer et instrumenter la baseline
 
 - [x] Conserver le tableau actuel : pure **52,78 ms**, FFI **70,21 ms**,
       FFICheatcode **12,10 ms**.
@@ -134,7 +134,7 @@ Principes :
 
 **Sortie :** baseline reproductible et protégée avant toute modification.
 
-### N01 — Modèle de types natifs (premier incrément ADT)
+### N01 : Modèle de types natifs (premier incrément ADT)
 
 - [x] Créer `Native/Types.purs` : `NativeType` pour `Int`, `Boolean`, `String`,
       ADT locale, fonction et `Boxed`.
@@ -148,7 +148,7 @@ Principes :
 
 **Sortie :** représentation de types prouvée, sans changement de comportement.
 
-### N02 — IR natif et compilateur de patterns
+### N02 : IR natif et compilateur de patterns
 
 - [x] Créer `Native/IR.purs` : variables, littéraux, applications, lambdas,
       `let`, `case`, constructeurs, projections et primitives.
@@ -168,7 +168,7 @@ Principes :
 
 **Sortie :** un IR natif testé indépendamment du rendu F#.
 
-### N03 — Émission native, route module et frontière boxée
+### N03 : Émission native, route module et frontière boxée
 
 - [x] Créer `Native/Emit.purs` : types ADT, patterns, expressions, définitions,
       constructeurs et wrappers boxés.
@@ -186,11 +186,11 @@ Principes :
 toutes les fonctions sont supportées ; RBTree garde le fallback ADT. Les
 **24 suites compilateur** passent. L’overlay mixte précédent a été retiré.
 
-### N04 — Unicité, réutilisation en place et RBTree
+### N04 : Unicité, réutilisation en place et RBTree
 
 C’est le chantier central pour approcher les implémentations impératives.
 
-#### N04.1 — Analyse d’usage et d’échappement (premier incrément, 21 octobre 2026)
+#### N04.1 : Analyse d’usage et d’échappement (premier incrément, 21 octobre 2026)
 
 - [x] Créer `Native/Usage.purs`.
 - [x] Compter les usages de chaque variable et paramètre.
@@ -211,7 +211,7 @@ vers closure, record et FFI restent à compléter ; l’analyse inter-procédura
 est désormais disponible dans `Native.Interprocedural` et consommée par
 `Native.Reuse`/`Native.MutableModule`.
 
-#### N04.2 — Réécriture en place et émission mutable (21 octobre 2026)
+#### N04.2 : Réécriture en place et émission mutable (21 octobre 2026)
 
 - [x] Créer `Native/Reuse.purs`.
 - [x] Repérer les reconstructions de constructeurs qui remplacent un nœud unique.
@@ -252,7 +252,7 @@ active patterns (microbench : **26 ms vs 293 ms** sur 50 M itérations), mais
 reste au-dessus du kernel ADT. Les routes mutables sont retirées de `Main` ;
 le README n’est pas modifié.
 
-#### N04.3 — RBTree et inter-procédural
+#### N04.3 : RBTree et inter-procédural
 
 **Résultat décisif (22 octobre 2026) :** un prototype F# manuel à classes spécialisées, sentinelle nullaire et rotations réellement en place mesure **14,1–17,6 ms** pour 100 000 insertions (depth 22), contre **~39,9 ms** pour le kernel ADT. La cible **≤ 20 ms** est donc atteignable ; **12 ms** reste un objectif ambitieux mais crédible. Le prototype utilise des accès directs, pas d’active patterns.
 
@@ -347,7 +347,7 @@ manquante. Le mixed et les routes mutables sont désactivés.
 Si l’étape 2 échoue, le backend doit conserver l’étape 1 et documenter le
 plafond immutable.
 
-### N05 — Records statiques
+### N05 : Records statiques
 
 Cible : **Deep Record ≤ 100 μs**, puis proche de 7 μs.
 
@@ -363,7 +363,7 @@ Cible : **Deep Record ≤ 100 μs**, puis proche de 7 μs.
 
 **Sortie :** élimination de `Map<string,obj>` sur les records fermés prouvés.
 
-### N06 — ADT polymorphes et structures allouantes
+### N06 : ADT polymorphes et structures allouantes
 
 Cible : **List ≤ 20 μs**, **Prime Sieve ≤ 10 μs**.
 
@@ -378,7 +378,7 @@ Cible : **List ≤ 20 μs**, **Prime Sieve ≤ 10 μs**.
 
 **Sortie :** ADT polymorphes spécialisés sans casser les modules génériques.
 
-### N07 — Church, Lazy et appels dynamiques
+### N07 : Church, Lazy et appels dynamiques
 
 Cible : **Church ≤ 100 μs**, **Lazy ≤ 500 μs**.
 
@@ -389,7 +389,7 @@ Cible : **Church ≤ 100 μs**, **Lazy ≤ 500 μs**.
 - [ ] Conserver les fermetures et les thunks lorsque la cible est inconnue.
 - [ ] Tester les fermetures partielles, la réutilisation et les exceptions.
 
-### N08 — Validation finale et tableau
+### N08 : Validation finale et tableau
 
 Cible finale : **total pur ≤ 12,5 ms** si la réutilisation en place et les
 spécialisations sont prouvées sur toutes les lignes. Sinon, publier un plafond
@@ -479,7 +479,7 @@ Chaque jalon doit passer :
 En cas d’échec d’un layout, d’un pattern ou d’une preuve d’unicité, le backend
 doit revenir au chemin immutable/copie sans changer le résultat observable.
 
-## Chantier B — Backend impératif complet (handoff)
+## Chantier B : Backend impératif complet (handoff)
 
 Ce chantier est distinct des kernels et des templates actuels. Il doit produire
 le code mutable rapide à partir du TAST, sans option utilisateur et sans règle

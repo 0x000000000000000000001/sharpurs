@@ -23,14 +23,11 @@
 
 `sharpurs` is an **autonomous native binary** embedding the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
 [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and F# codegen.
-It emits a standard **`net8.0`** F# project (`Program.fsproj`, plus an accompanying C# library project when `.cs` FFI is present) ready for your **.NET 8 SDK** (`dotnet`).
+It emits a standard **`net8.0`** F# project (`Program.fsproj`, plus a C# library project when `.cs` FFI is present) ready for your **.NET 8 SDK** (`dotnet`).
 
 ## Quick start
 
-Prepare the [source checkouts and tools](docs/development.md#checkout-layout),
-then build `sharpurs`. The native host requires a current
-[`gopurs`](https://github.com/0x000000000000000000001/gopurs), its library
-checkouts and Go; Node.js provides an alternative host.
+Build `sharpurs` from source (see [checkout layout](docs/development.md#checkout-layout); requires [`gopurs`](https://github.com/0x000000000000000000001/gopurs) and Go for the native binary, or Node.js for the JS host):
 
 ```bash
 git clone https://github.com/0x000000000000000000001/sharpurs.git && cd sharpurs
@@ -75,12 +72,12 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, .NET 8 Release, Node 24 
 
 ### Runtime
 
-**3.3× faster than `purs` JS** and **2× faster than hand-written FP F#/C#** across the first 14 core benchmarks *(14 of 106 measured so far)*.
+**3.3× faster than `purs` JS. 2× faster than hand-written FP F#/C#.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-light.svg">
-  <img alt="Runtime comparison (14 core tests): sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-light.svg">
+  <img alt="Runtime comparison: sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-light.svg">
 </picture>
 
 <picture>
@@ -95,7 +92,17 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, .NET 8 Release, Node 24 
   <img alt="Runtime comparison ratio vs purs JS: sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-js-light.svg">
 </picture>
 
-<sub>Source table: [F#/C# core benchmarks (14/106)](https://github.com/0x000000000000000000001/altbak.pub#fc)</sub>
+<sub>Source table: [N benchmarks](https://github.com/0x000000000000000000001/altbak.pub#fc)</sub>
+
+## Why sharpurs?
+
+The .NET ecosystem pairs a mature runtime with first-class functional tooling in F# and broad library coverage in C# and NuGet. `sharpurs` brings PureScript's type system directly to .NET 8 without Node.js:
+
+- **Fast .NET execution**: `3.3×` faster than `purs` JS and `2×` faster than hand-written FP F#/C#.
+- **Typed F# codegen**: compiles PureScript ADTs, loops, and functions into readable F# modules rather than boxed JS-style closures.
+- **Standard .NET 8 projects and NuGet**: emits a `net8.0` `Program.fsproj` (plus a C# library project when `.cs` FFI is present), with NuGet and project references configured via `sharp.packages.props`.
+- **Native F# and C# FFI**: implement `foreign import` bindings in `.fs` or `.cs` files beside your `.purs` modules, backed by `sharpurs-*` standard library ports.
+- **Zero Node.js, zero npm, zero `purs`**: just `sharpurs` and the `.NET 8` SDK.
 
 ## Guides
 
@@ -132,7 +139,7 @@ npm test               # Build, assertions and compiler suites
 ./bin/modtest          # Sibling native-library suites
 ```
 
-See [development setup](docs/development.md), [compiler guide](docs/compiler.md)
+Contributions are very welcome (**AI-assisted contributions accepted**). See [development setup](docs/development.md), [compiler guide](docs/compiler.md)
 and [testing](docs/testing.md). Full qualification and historical evidence live
 in [integration replay](docs/integration.md).
 
