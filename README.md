@@ -75,21 +75,21 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, .NET 8 Release, Node 24 
 **3.3× faster than `purs` JS. 2× faster than hand-written FP F#/C#.**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-light.svg">
-  <img alt="Runtime comparison: sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg?v=adfc6db1">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-light.svg?v=e4b8b1fd">
+  <img alt="Runtime comparison: sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-light.svg?v=e4b8b1fd">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-c-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-c-light.svg">
-  <img alt="Runtime comparison ratio vs C (-O3): sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-c-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-c-dark.svg?v=570b274e">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-c-light.svg?v=f6a08857">
+  <img alt="Runtime comparison ratio vs C (-O3): sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-c-light.svg?v=f6a08857">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-js-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-js-light.svg">
-  <img alt="Runtime comparison ratio vs purs JS: sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-js-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-js-dark.svg?v=e80a087e">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-js-light.svg?v=4e5f74e6">
+  <img alt="Runtime comparison ratio vs purs JS: sharpurs vs C, F#/C# FFI, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-js-light.svg?v=4e5f74e6">
 </picture>
 
 <sub>Source table: [N benchmarks](https://github.com/0x000000000000000000001/altbak.pub#fc)</sub>
